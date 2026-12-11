@@ -18,7 +18,7 @@ import {
   submitFulfillmentApi,
   RequirementItemResponse,
 } from "../../api/farmerApi";
-import { getActiveUser } from "../../data/mockAuth";
+import { getActiveUser } from "../../api/client";
 
 interface FarmerRequirementsScreenProps {
   onBackToHome: () => void;
@@ -26,68 +26,14 @@ interface FarmerRequirementsScreenProps {
   farmerId?: number;
 }
 
-const fallbackRequirements: RequirementItemResponse[] = [
-  {
-    id: "REQ-101",
-    rawId: 101,
-    buyerName: "Colombo Fresh Supermarket",
-    buyerPhone: "+94 11 234 5678",
-    cropName: "Fresh Cabbage",
-    category: "Vegetables",
-    requiredQuantity: "250 kg",
-    quantityValue: 250,
-    targetPrice: "Rs. 85 / kg",
-    targetPriceValue: 85,
-    unit: "kg",
-    location: "Pettah, Colombo",
-    deadline: "Within 3 days",
-    description: "Highland crisp green cabbage needed for supermarket wholesale distribution.",
-    status: "active",
-  },
-  {
-    id: "REQ-102",
-    rawId: 102,
-    buyerName: "Kandy Wholesale Veg",
-    buyerPhone: "+94 81 223 3445",
-    cropName: "Organic Carrots",
-    category: "Vegetables",
-    requiredQuantity: "400 kg",
-    quantityValue: 400,
-    targetPrice: "Rs. 130 / kg",
-    targetPriceValue: 130,
-    unit: "kg",
-    location: "Katugastota, Kandy",
-    deadline: "Within 5 days",
-    description: "Graded medium-sized organic carrots urgently required.",
-    status: "active",
-  },
-  {
-    id: "REQ-103",
-    rawId: 103,
-    buyerName: "Galle Organic Store",
-    buyerPhone: "+94 91 345 6789",
-    cropName: "Leeks",
-    category: "Vegetables",
-    requiredQuantity: "150 kg",
-    quantityValue: 150,
-    targetPrice: "Rs. 210 / kg",
-    targetPriceValue: 210,
-    unit: "kg",
-    location: "Fort, Galle",
-    deadline: "Next week",
-    description: "Export quality leeks with fresh green tops needed.",
-    status: "active",
-  },
-];
-
 export const FarmerRequirementsScreen = ({
   onBackToHome,
   isDark,
   farmerId: propFarmerId,
 }: FarmerRequirementsScreenProps) => {
-  const currentFarmerId = propFarmerId || getActiveUser()?.id || 2;
+  const currentFarmerId = propFarmerId || getActiveUser()?.id || 0;
 
-  const [requirements, setRequirements] = useState<RequirementItemResponse[]>(fallbackRequirements);
+  const [requirements, setRequirements] = useState<RequirementItemResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -102,11 +48,9 @@ export const FarmerRequirementsScreen = ({
   const fetchRequirements = async () => {
     try {
       const data = await getFarmerRequirementsApi(currentFarmerId);
-      if (data && data.requirements && data.requirements.length > 0) {
-        setRequirements(data.requirements);
-      }
+      setRequirements(data.requirements ?? []);
     } catch (err: any) {
-      console.log("Using cached/fallback requirements:", err?.message);
+      Alert.alert("Unable to load requirements", "Check your connection and try again.");
     }
   };
 
@@ -169,20 +113,7 @@ export const FarmerRequirementsScreen = ({
         `Your offer of ${qty} kg @ Rs. ${price}/kg has been recorded in the database. The buyer will review your offer.`
       );
     } catch (error: any) {
-      console.error("Fulfillment submission error:", error);
-      // Fallback for offline UI demo
-      setRequirements((prev) =>
-        prev.map((item) =>
-          item.rawId === selectedReq.rawId
-            ? { ...item, myOfferStatus: "PENDING", offeredQuantityKg: qty, offeredPricePerKg: price }
-            : item
-        )
-      );
-      setFulfillModalOpen(false);
-      Alert.alert(
-        "Offer Submitted!",
-        `Your offer of ${qty} kg @ Rs. ${price}/kg has been sent to ${selectedReq.buyerName}.`
-      );
+      Alert.alert("Unable to submit offer", error?.response?.data?.message || "Check your connection and try again.");
     } finally {
       setSubmitting(false);
     }

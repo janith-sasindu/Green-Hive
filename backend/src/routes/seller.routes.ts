@@ -1,33 +1,15 @@
-import { NextFunction, Response, Router } from 'express';
-import jwt from 'jsonwebtoken';
+import { Router } from 'express';
+import { MarketplaceRequest, requireMarketplaceRole } from '../middleware/marketplaceAuth';
 import * as seller from '../controllers/seller.controller';
 import { SellerRequest } from '../controllers/seller.controller';
 
 const router = Router();
 
-// Development fallback seller (Amara Wickramasinghe) when the app has no login token yet
-const DEV_SELLER_ID = Number(process.env.DEV_SELLER_ID) || 5;
-
-const authenticateSeller = (req: SellerRequest, res: Response, next: NextFunction) => {
-  const token = req.headers['authorization']?.split(' ')[1];
-  if (!token) {
-    if (process.env.NODE_ENV === 'production') {
-      return res.status(401).json({ success: false, message: 'Authentication required.' });
-    }
-    req.sellerId = DEV_SELLER_ID;
-    return next();
-  }
-  jwt.verify(token, process.env.JWT_SECRET || 'green_hive_super_secret_key_2026', (err, payload) => {
-    const user = payload as { id?: number; role?: string } | undefined;
-    if (err || !user?.id || user.role !== 'seller') {
-      return res.status(403).json({ success: false, message: 'Invalid or expired token' });
-    }
-    req.sellerId = user.id;
-    next();
-  });
-};
-
-router.use(authenticateSeller);
+router.use(requireMarketplaceRole('seller'));
+router.use((req: SellerRequest & MarketplaceRequest, _res, next) => {
+  req.sellerId = req.user!.id;
+  next();
+});
 
 router.get('/state', seller.getState);
 router.put('/profile', seller.updateProfile);

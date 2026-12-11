@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { apiClient } from "../../api/client";
+import React, { useState, useEffect } from "react";
 import {
   Image, View, Text, TouchableOpacity,
   Alert, Switch, useWindowDimensions,
@@ -38,22 +39,53 @@ export const FarmerProfileScreen = ({
   const isExtraSmall = screenWidth < 360;
   const isSmallDevice = screenWidth < 380 || screenHeight < 700;
 
-  const resolvedName = farmerName || user?.name || "Sunil Perera";
+  const resolvedName = farmerName || user?.name || "Farmer";
   const resolvedLetter = (resolvedName.trim()[0] || "S").toUpperCase();
 
   const [farmerProfile, setFarmerProfile] = useState<FarmerProfileData>({
     name: resolvedName,
-    role: "Verified Farmer",
-    location: user?.location || "Nuwara Eliya",
-    phone: user?.phone || "+94 77 123 4567",
-    email: user?.email || "sunil@farmer.lk",
-    memberSince: "August 2024",
+    role: user?.isVerified ? "Verified Farmer" : "Farmer",
+    location: user?.location || "",
+    phone: user?.phone || "",
+    email: user?.email || "",
+    memberSince: "",
     avatarLetter: resolvedLetter,
-    rating: 4.6,
-    completedSales: 23,
-    totalEarnings: "Rs. 142k",
-    activeListings: "3 Crops",
+    rating: 0,
+    completedSales: 0,
+    totalEarnings: "Rs. 0",
+    activeListings: "0 Crops",
   });
+  useEffect(() => {
+    if (!user?.id) return;
+    Promise.all([apiClient.get("/farmer/profile/" + user.id), apiClient.get("/farmer/dashboard"), apiClient.get("/farmer/notification-settings")])
+      .then(([profileResponse, dashboardResponse, settingsResponse]) => {
+        const farmer = profileResponse.data.farmer;
+        const dashboard = dashboardResponse.data;
+        setNotificationSettings(settingsResponse.data);
+        setFarmerProfile(current => ({
+          ...current, name: farmer.name, email: farmer.email, phone: farmer.phone ?? "",
+          location: farmer.location ?? "", avatarUri: farmer.avatar_url ?? undefined,
+          memberSince: farmer.created_at ? new Date(farmer.created_at).toLocaleDateString() : "",
+          rating: Number(farmer.rating ?? 0),
+          completedSales: dashboard.orders.filter((order: { order_status: string }) => order.order_status === "Completed").length,
+          totalEarnings: "Rs. " + Number(dashboard.earnings[0]?.total ?? 0).toLocaleString(),
+          activeListings: dashboard.products.filter((product: { status: string }) => product.status === "active").length + " Crops",
+        }));
+      })
+      .catch(() => Alert.alert("Unable to load profile", "Check your connection and try again."));
+  }, [user?.id]);
+
+  const showBankDetails = async () => {
+    try {
+      const { data } = await apiClient.get("/farmer/profile/" + user.id);
+      const { bank_name, account_number, bank_verified } = data.farmer;
+      Alert.alert("Bank & Payment Details", bank_name && account_number
+        ? bank_name + " ? Account ending " + account_number.slice(-4) + " ? " + (bank_verified ? "Verified" : "Pending")
+        : "No bank details on file.");
+    } catch {
+      Alert.alert("Unable to load bank details", "Check your connection and try again.");
+    }
+  };
   const [editProfileVisible, setEditProfileVisible] = useState(false);
   const [notificationSettingsVisible, setNotificationSettingsVisible] = useState(false);
   const [helpSupportVisible, setHelpSupportVisible] = useState(false);
@@ -92,7 +124,7 @@ export const FarmerProfileScreen = ({
         setEditProfileVisible(true);
         break;
       case "Bank & Payment Details":
-        Alert.alert("Bank & Payment Details", "Bank: People's Bank\nAcc No: **** 4521\nStatus: Verified");
+        showBankDetails();
         break;
       case "Notification Settings":
         setNotificationSettingsVisible(true);
@@ -341,14 +373,28 @@ export const FarmerProfileScreen = ({
         isDark={isDark}
         onClose={() => setEditProfileVisible(false)}
         onReopen={() => setEditProfileVisible(true)}
-        onSave={setFarmerProfile}
+        onSave={async profile => {
+          try {
+            await apiClient.put("/farmer/profile", profile);
+            setFarmerProfile(profile);
+          } catch {
+            Alert.alert("Unable to save profile", "Check your details and try again.");
+          }
+        }}
       />
       <FarmerNotificationSettingsModal
         visible={notificationSettingsVisible}
         isDark={isDark}
         settings={notificationSettings}
         onClose={() => setNotificationSettingsVisible(false)}
-        onSave={setNotificationSettings}
+        onSave={async settings => {
+          try {
+            await apiClient.put("/farmer/notification-settings", settings);
+            setNotificationSettings(settings);
+          } catch {
+            Alert.alert("Unable to save settings", "Check your connection and try again.");
+          }
+        }}
       />
       <FarmerHelpSupportModal
         visible={helpSupportVisible}

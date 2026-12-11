@@ -1,8 +1,8 @@
+import { encryptVehiclePlate, decryptVehiclePlate } from '../config/vehiclePlate';
 import { Request, Response } from 'express';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
 import {
-  DEFAULT_TRANSPORTER_ID,
   DEFAULT_TRANSPORTER_PROFILE,
   DEFAULT_BANK_DETAILS,
   BANK_DETAILS_MESSAGES,
@@ -21,9 +21,7 @@ import {
   DEFAULT_DELIVERY_CONSTANTS,
   SUPPORT_MESSAGES,
   DEFAULT_SUPPORT_CATEGORIES,
-  DEFAULT_SUPPORT_TICKETS,
   VEHICLE_LICENSE_MESSAGES,
-  DEFAULT_VEHICLE_LICENSE,
   VEHICLE_TYPE_PRESETS,
   TRANSPORTER_CONTROLLER_MESSAGES,
 } from '../data';
@@ -139,24 +137,6 @@ export async function ensureSupportTicketsTableExists(): Promise<void> {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // Seed default support inquiries if none exist for default transporter
-    const [existing] = await pool.query<RowDataPacket[]>(
-      `SELECT id FROM transporter_support_tickets WHERE transporter_id = ? LIMIT 1`,
-      [DEFAULT_TRANSPORTER_ID]
-    );
-
-    if (existing.length === 0) {
-      for (const t of DEFAULT_SUPPORT_TICKETS) {
-        await pool.query(
-          `INSERT INTO transporter_support_tickets 
-            (ticket_code, transporter_id, category, subject, message, status, admin_reply)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE ticket_code = ticket_code`,
-          [t.ticketCode, DEFAULT_TRANSPORTER_ID, t.category, t.subject, t.message, t.status, t.adminReply]
-        ).catch(() => {});
-      }
-    }
-
     supportTicketsTableChecked = true;
   } catch (err) {
     console.warn('Note: Could not ensure transporter_support_tickets table:', err);
@@ -172,91 +152,38 @@ export async function ensureVehicleLicenseTableExists(): Promise<void> {
         id INT AUTO_INCREMENT PRIMARY KEY,
         transporter_id INT NOT NULL UNIQUE,
         license_number VARCHAR(50) NOT NULL,
-        license_expiry VARCHAR(50) DEFAULT '14/03/2028',
-        license_issue_date VARCHAR(50) DEFAULT '15/03/2018',
+        license_expiry VARCHAR(50) DEFAULT NULL,
+        license_issue_date VARCHAR(50) DEFAULT NULL,
         license_categories TEXT DEFAULT NULL,
-        nic_number VARCHAR(50) DEFAULT '198923401234',
-        blood_group VARCHAR(10) DEFAULT 'O+',
+        nic_number VARCHAR(50) DEFAULT NULL,
+        blood_group VARCHAR(10) DEFAULT NULL,
         license_front_photo_url TEXT DEFAULT NULL,
         license_back_photo_url TEXT DEFAULT NULL,
-        license_status VARCHAR(50) DEFAULT 'Verified',
-        vehicle_type VARCHAR(100) DEFAULT 'Lorry - 3 Ton',
-        vehicle_plate VARCHAR(50) DEFAULT 'WP-LH-4821',
-        vehicle_make_model VARCHAR(100) DEFAULT 'Isuzu Elf NPR 71',
-        vehicle_year VARCHAR(20) DEFAULT '2020',
-        vehicle_color VARCHAR(50) DEFAULT 'Polar White',
-        max_capacity_kg INT DEFAULT 3000,
-        cargo_dimensions VARCHAR(100) DEFAULT '14.5 ft × 6.2 ft × 6.0 ft',
-        fuel_type VARCHAR(50) DEFAULT 'Diesel',
+        license_status VARCHAR(50) DEFAULT NULL,
+        vehicle_type VARCHAR(100) DEFAULT NULL,
+        vehicle_plate VARCHAR(512) DEFAULT NULL,
+        vehicle_make_model VARCHAR(100) DEFAULT NULL,
+        vehicle_year VARCHAR(20) DEFAULT NULL,
+        vehicle_color VARCHAR(50) DEFAULT NULL,
+        max_capacity_kg INT DEFAULT NULL,
+        cargo_dimensions VARCHAR(100) DEFAULT NULL,
+        fuel_type VARCHAR(50) DEFAULT NULL,
         refrigerated TINYINT(1) DEFAULT 0,
         vehicle_photo_url TEXT DEFAULT NULL,
-        revenue_license_no VARCHAR(50) DEFAULT 'RL-2025-98321',
-        revenue_license_expiry VARCHAR(50) DEFAULT '30/11/2026',
-        insurance_provider VARCHAR(150) DEFAULT 'Sri Lanka Insurance Corporation (SLIC)',
-        insurance_policy_no VARCHAR(100) DEFAULT 'SLIC-CV-783921',
-        insurance_expiry VARCHAR(50) DEFAULT '15/01/2027',
-        emission_cert_status VARCHAR(50) DEFAULT 'Passed',
-        emission_cert_expiry VARCHAR(50) DEFAULT '24/10/2026',
-        verification_date VARCHAR(50) DEFAULT '12 Jan 2026',
-        verification_status VARCHAR(50) DEFAULT 'Verified',
+        revenue_license_no VARCHAR(50) DEFAULT NULL,
+        revenue_license_expiry VARCHAR(50) DEFAULT NULL,
+        insurance_provider VARCHAR(150) DEFAULT NULL,
+        insurance_policy_no VARCHAR(100) DEFAULT NULL,
+        insurance_expiry VARCHAR(50) DEFAULT NULL,
+        emission_cert_status VARCHAR(50) DEFAULT NULL,
+        emission_cert_expiry VARCHAR(50) DEFAULT NULL,
+        verification_date VARCHAR(50) DEFAULT NULL,
+        verification_status VARCHAR(50) DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         FOREIGN KEY (transporter_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
-
-    // Seed default record for Transporter 7 if not exists
-    const [existing] = await pool.query<RowDataPacket[]>(
-      `SELECT id FROM transporter_vehicle_license WHERE transporter_id = ? LIMIT 1`,
-      [DEFAULT_TRANSPORTER_ID]
-    );
-
-    if (existing.length === 0) {
-      await pool.query(
-        `INSERT INTO transporter_vehicle_license (
-          transporter_id, license_number, license_expiry, license_issue_date,
-          license_categories, nic_number, blood_group, license_front_photo_url,
-          license_back_photo_url, license_status, vehicle_type, vehicle_plate,
-          vehicle_make_model, vehicle_year, vehicle_color, max_capacity_kg,
-          cargo_dimensions, fuel_type, refrigerated, vehicle_photo_url,
-          revenue_license_no, revenue_license_expiry, insurance_provider,
-          insurance_policy_no, insurance_expiry, emission_cert_status,
-          emission_cert_expiry, verification_date, verification_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE transporter_id = transporter_id`,
-        [
-          DEFAULT_TRANSPORTER_ID,
-          DEFAULT_VEHICLE_LICENSE.licenseNumber,
-          DEFAULT_VEHICLE_LICENSE.licenseExpiry,
-          DEFAULT_VEHICLE_LICENSE.licenseIssueDate,
-          JSON.stringify(DEFAULT_VEHICLE_LICENSE.licenseCategories),
-          DEFAULT_VEHICLE_LICENSE.nicNumber,
-          DEFAULT_VEHICLE_LICENSE.bloodGroup,
-          DEFAULT_VEHICLE_LICENSE.licenseFrontPhotoUri,
-          DEFAULT_VEHICLE_LICENSE.licenseBackPhotoUri,
-          DEFAULT_VEHICLE_LICENSE.licenseStatus,
-          DEFAULT_VEHICLE_LICENSE.vehicleType,
-          DEFAULT_VEHICLE_LICENSE.vehiclePlate,
-          DEFAULT_VEHICLE_LICENSE.vehicleMakeModel,
-          DEFAULT_VEHICLE_LICENSE.vehicleYear,
-          DEFAULT_VEHICLE_LICENSE.vehicleColor,
-          DEFAULT_VEHICLE_LICENSE.maxCapacityKg,
-          DEFAULT_VEHICLE_LICENSE.cargoDimensions,
-          DEFAULT_VEHICLE_LICENSE.fuelType,
-          DEFAULT_VEHICLE_LICENSE.refrigerated ? 1 : 0,
-          DEFAULT_VEHICLE_LICENSE.vehiclePhotoUri,
-          DEFAULT_VEHICLE_LICENSE.revenueLicenseNo,
-          DEFAULT_VEHICLE_LICENSE.revenueLicenseExpiry,
-          DEFAULT_VEHICLE_LICENSE.insuranceProvider,
-          DEFAULT_VEHICLE_LICENSE.insurancePolicyNo,
-          DEFAULT_VEHICLE_LICENSE.insuranceExpiry,
-          DEFAULT_VEHICLE_LICENSE.emissionCertificateStatus,
-          DEFAULT_VEHICLE_LICENSE.emissionCertificateExpiry,
-          DEFAULT_VEHICLE_LICENSE.verificationDate,
-          DEFAULT_VEHICLE_LICENSE.verificationStatus,
-        ]
-      ).catch(() => {});
-    }
 
     vehicleLicenseTableChecked = true;
   } catch (err) {
@@ -270,7 +197,7 @@ export async function ensureVehicleLicenseTableExists(): Promise<void> {
  */
 export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+        const transporterId = req.user!.id;
 
         // 1. Fetch Transporter Profile Details joining profile vehicle data
         const [userRows] = await pool.query<RowDataPacket[]>(
@@ -351,16 +278,16 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
             activeJob = {
                 id: row.job_code || `#TR-${row.id}`,
                 dbId: row.id,
-                cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-                weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+                cropName: row.product_name || '',
+                weight: row.quantity ? `${row.quantity} kg` : '',
                 status: row.status === 'In Transit' ? 'In Progress' : row.status,
                 pickup: row.pickup_location,
                 dropoff: row.drop_location,
                 distance: 'Approx. 85 km',
                 price: `Rs. ${Number(row.fee).toLocaleString()}`,
-                farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-                farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
-                sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+                farmerName: row.farmer_name || '',
+                farmerPhone: row.farmer_phone || '',
+                sellerName: row.seller_name || '',
                 pickupDate: activeSchedule.combinedStr,
             };
         }
@@ -394,8 +321,8 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
             return {
                 id: row.job_code || `#TR-${row.id}`,
                 dbId: row.id,
-                cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-                weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+                cropName: row.product_name || '',
+                weight: row.quantity ? `${row.quantity} kg` : '',
                 status: 'Open',
                 pickup: row.pickup_location,
                 pickupLocationDetail: row.pickup_location,
@@ -405,9 +332,9 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 pickupDate: schedule.dateStr,
                 pickupRequiredTime: schedule.timeStr,
                 pickupTime: schedule.combinedStr,
-                farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-                farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
-                sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+                farmerName: row.farmer_name || '',
+                farmerPhone: row.farmer_phone || '',
+                sellerName: row.seller_name || '',
                 specialInstructions: 'Handle with care. Keep covered during transport.',
             };
         });
@@ -420,13 +347,13 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
             avatarUri: user.avatar_url || undefined,
             email: user.email,
             phone: user.phone || '',
-            vehicleType: user.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-            vehiclePlate: user.vehicle_plate || DEFAULT_TRANSPORTER_PROFILE.vehiclePlate,
+            vehicleType: user.vehicle_type || '',
+            vehiclePlate: decryptVehiclePlate(user.vehicle_plate),
             isVerified: Boolean(user.verified),
-            rating: Number(user.rating) || DEFAULT_TRANSPORTER_PROFILE.rating,
+            rating: Number(user.rating) || 0,
             completedJobs: Number(statsData.completedJobsCount) || DEFAULT_STAT_FALLBACKS.completedJobsCount,
-            onTimeDeliveryRate: user.on_time_rate || DEFAULT_TRANSPORTER_PROFILE.onTimeRate,
-            baseLocation: user.location || DEFAULT_TRANSPORTER_PROFILE.baseLocation,
+            onTimeDeliveryRate: user.on_time_rate || '',
+            baseLocation: user.location || '',
         };
 
         const thisMonthAmount = Number(payments.thisMonth) || 0;
@@ -516,7 +443,7 @@ export const updateJobStatus = async (req: AuthenticatedRequest, res: Response) 
             });
         }
 
-        const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+        const transporterId = req.user!.id;
 
         // Ensure the job exists and belongs to this transporter
         const [jobRows] = await pool.query<RowDataPacket[]>(
@@ -581,7 +508,7 @@ export const updateJobStatus = async (req: AuthenticatedRequest, res: Response) 
 export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+        const transporterId = req.user!.id;
         const { timestamp, pickupTimestamp, notes, pickupNotes, proofPhotoUri, proofPhotoUrl } = req.body;
 
         const finalTimestamp = timestamp || pickupTimestamp || new Date().toISOString();
@@ -661,8 +588,8 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
             dbId: job.id,
             orderId: job.order_id,
             orderCode: job.order_code,
-            cropName: job.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-            weight: job.quantity ? `${job.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+            cropName: job.product_name || '',
+            weight: job.quantity ? `${job.quantity} kg` : '',
             status: 'In Progress',
             rawStatus: 'In Transit',
             pickup: job.pickup_location,
@@ -670,11 +597,11 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
             distance: 'Approx. 85 km',
             price: `Rs. ${Number(job.fee).toLocaleString()}`,
             rawFee: Number(job.fee),
-            vehicleType: job.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-            farmerName: job.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-            farmerPhone: job.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+            vehicleType: job.vehicle_type || '',
+            farmerName: job.farmer_name || '',
+            farmerPhone: job.farmer_phone || '',
             farmerLocation: job.farmer_location,
-            sellerName: job.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+            sellerName: job.seller_name || '',
             sellerPhone: job.seller_phone,
             sellerLocation: job.seller_location,
             pickupDate: schedule.combinedStr,
@@ -682,8 +609,8 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
             pickupNotes: finalNotes || undefined,
             proofPhotoUri: finalProofPhoto || undefined,
             specialInstructions: 'Handle with care. Keep cool. Arrive on schedule for market opening.',
-            farmerRating: DEFAULT_JOB_METADATA.activeFarmerRating,
-            eta: DEFAULT_JOB_METADATA.defaultEta,
+            farmerRating: 0,
+            eta: '',
             createdAt: job.created_at,
         };
 
@@ -709,7 +636,7 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
 export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { id } = req.params;
-        const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+        const transporterId = req.user!.id;
         const {
             timestamp,
             deliveryTimestamp,
@@ -792,8 +719,8 @@ export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Respons
             dbId: job.id,
             orderId: job.order_id,
             orderCode: job.order_code,
-            cropName: job.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-            weight: job.quantity ? `${job.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+            cropName: job.product_name || '',
+            weight: job.quantity ? `${job.quantity} kg` : '',
             status: 'Delivered',
             rawStatus: 'Delivered',
             pickup: job.pickup_location,
@@ -801,11 +728,11 @@ export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Respons
             distance: 'Approx. 85 km',
             price: `Rs. ${Number(job.fee).toLocaleString()}`,
             rawFee: Number(job.fee),
-            vehicleType: job.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-            farmerName: job.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-            farmerPhone: job.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+            vehicleType: job.vehicle_type || '',
+            farmerName: job.farmer_name || '',
+            farmerPhone: job.farmer_phone || '',
             farmerLocation: job.farmer_location,
-            sellerName: job.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+            sellerName: job.seller_name || '',
             sellerPhone: job.seller_phone,
             sellerLocation: job.seller_location,
             receiverName: finalReceiverName,
@@ -817,7 +744,7 @@ export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Respons
             deliveryNotes: finalNotes || undefined,
             deliveryProofPhotoUri: finalProofPhoto || undefined,
             specialInstructions: 'Handle with care. Keep cool. Arrive on schedule for market opening.',
-            farmerRating: DEFAULT_JOB_METADATA.activeFarmerRating,
+            farmerRating: 0,
             eta: 'Delivered',
             createdAt: job.created_at,
         };
@@ -953,8 +880,8 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         id: row.job_code || `#TR-${row.id}`,
         dbId: row.id,
         orderId: row.order_id,
-        cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-        weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+        cropName: row.product_name || '',
+        weight: row.quantity ? `${row.quantity} kg` : '',
         status: 'Open',
         pickup: row.pickup_location,
         pickupLocationDetail: row.pickup_location,
@@ -966,12 +893,12 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         price: `Rs. ${Number(row.fee).toLocaleString()}`,
         rawFee: Number(row.fee),
         distance: 'Approx. 95 km',
-        vehicleType: row.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-        farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-        farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
-        sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+        vehicleType: row.vehicle_type || '',
+        farmerName: row.farmer_name || '',
+        farmerPhone: row.farmer_phone || '',
+        sellerName: row.seller_name || '',
         specialInstructions: 'Handle with care. Keep covered during transport.',
-        farmerRating: DEFAULT_JOB_METADATA.farmerRating,
+        farmerRating: 0,
         urgent: DEFAULT_JOB_METADATA.urgent,
         featured: DEFAULT_JOB_METADATA.featured,
         tags: DEFAULT_JOB_METADATA.tags,
@@ -1064,18 +991,18 @@ export const getJobById = async (req: Request, res: Response) => {
       dbId: row.id,
       orderId: row.order_id,
       orderCode: row.order_code,
-      cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-      weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+      cropName: row.product_name || '',
+      weight: row.quantity ? `${row.quantity} kg` : '',
       status: row.status,
       pickup: row.pickup_location,
       dropoff: row.drop_location,
       price: `Rs. ${Number(row.fee).toLocaleString()}`,
       rawFee: Number(row.fee),
-      vehicleType: row.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-      farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-      farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+      vehicleType: row.vehicle_type || '',
+      farmerName: row.farmer_name || '',
+      farmerPhone: row.farmer_phone || '',
       farmerLocation: row.farmer_location,
-      sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+      sellerName: row.seller_name || '',
       sellerPhone: row.seller_phone,
       sellerLocation: row.seller_location,
       pickupDate: schedule.dateStr,
@@ -1116,7 +1043,7 @@ export const getJobById = async (req: Request, res: Response) => {
 export const submitJobOffer = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { quotePrice, estimatedDelivery, notes } = req.body;
 
     if (!quotePrice) {
@@ -1207,7 +1134,7 @@ export const submitJobOffer = async (req: AuthenticatedRequest, res: Response) =
  */
 export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { status } = req.query;
 
     let query = `
@@ -1269,8 +1196,8 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         jobId: row.job_id,
         jobCode: row.job_code,
         title: DEFAULT_OFFER_CONSTANTS.defaultTitle,
-        cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-        weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+        cropName: row.product_name || '',
+        weight: row.quantity ? `${row.quantity} kg` : '',
         route: `${row.pickup_location} → ${row.drop_location}`,
         quotePrice: `Rs. ${Number(row.quote_price).toLocaleString()}`,
         rawPrice: Number(row.quote_price),
@@ -1278,9 +1205,9 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         notes: row.notes || DEFAULT_OFFER_CONSTANTS.defaultOfferNote,
         submittedDate,
         status: row.offer_status,
-        sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
-        farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-        farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+        sellerName: row.seller_name || '',
+        farmerName: row.farmer_name || '',
+        farmerPhone: row.farmer_phone || '',
         pickupLocation: row.pickup_location,
         dropoffLocation: row.drop_location,
         jobStatus: row.job_status,
@@ -1309,7 +1236,7 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
 export const withdrawOffer = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     // Search by offer id or matching job_id or job_code
     let [rows] = await pool.query<RowDataPacket[]>(
@@ -1381,7 +1308,7 @@ export const withdrawOffer = async (req: AuthenticatedRequest, res: Response) =>
  */
 export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { jobId } = req.query;
 
     let query = `
@@ -1447,8 +1374,8 @@ export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) =
       jobId: row.job_id,
       jobCode: row.job_code,
       title: DEFAULT_OFFER_CONSTANTS.defaultTitle,
-      cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-      weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+      cropName: row.product_name || '',
+      weight: row.quantity ? `${row.quantity} kg` : '',
       route: `${row.pickup_location} → ${row.drop_location}`,
       quotePrice: `Rs. ${Number(row.quote_price).toLocaleString()}`,
       rawPrice: Number(row.quote_price),
@@ -1458,9 +1385,9 @@ export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) =
       status: row.offer_status,
       statusLabel: `Offer Status: ${row.offer_status === 'Submitted' ? 'Under Review' : row.offer_status}`,
       statusDescription: OFFER_SUBMITTED_CONSTANTS.defaultStatusDescription,
-      sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
-      farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-      farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+      sellerName: row.seller_name || '',
+      farmerName: row.farmer_name || '',
+      farmerPhone: row.farmer_phone || '',
       pickupLocation: row.pickup_location,
       dropoffLocation: row.drop_location,
       jobStatus: row.job_status,
@@ -1487,7 +1414,7 @@ export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) =
  */
 export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     await ensurePickupColumnsExist();
     await ensureDeliveryColumnsExist();
@@ -1548,8 +1475,8 @@ export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => 
       dbId: row.id,
       orderId: row.order_id,
       orderCode: row.order_code,
-      cropName: row.product_name || DEFAULT_JOB_METADATA.defaultCropName,
-      weight: row.quantity ? `${row.quantity} kg` : DEFAULT_JOB_METADATA.defaultWeight,
+      cropName: row.product_name || '',
+      weight: row.quantity ? `${row.quantity} kg` : '',
       status: row.status === 'In Transit' ? 'In Progress' : row.status,
       rawStatus: row.status,
       pickup: row.pickup_location,
@@ -1557,11 +1484,11 @@ export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => 
       distance: 'Approx. 85 km',
       price: `Rs. ${Number(row.fee).toLocaleString()}`,
       rawFee: Number(row.fee),
-      vehicleType: row.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-      farmerName: row.farmer_name || DEFAULT_JOB_METADATA.defaultFarmerName,
-      farmerPhone: row.farmer_phone || DEFAULT_JOB_METADATA.defaultFarmerPhone,
+      vehicleType: row.vehicle_type || '',
+      farmerName: row.farmer_name || '',
+      farmerPhone: row.farmer_phone || '',
       farmerLocation: row.farmer_location,
-      sellerName: row.seller_name || DEFAULT_JOB_METADATA.defaultSellerName,
+      sellerName: row.seller_name || '',
       sellerPhone: row.seller_phone,
       sellerLocation: row.seller_location,
       receiverName: row.receiver_name || row.seller_name || undefined,
@@ -1573,8 +1500,8 @@ export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => 
       deliveryNotes: row.delivery_notes || undefined,
       deliveryProofPhotoUri: row.delivery_proof_photo_url || undefined,
       specialInstructions: 'Handle with care. Keep cool. Arrive on schedule for market opening.',
-      farmerRating: DEFAULT_JOB_METADATA.activeFarmerRating,
-      eta: DEFAULT_JOB_METADATA.defaultEta,
+      farmerRating: 0,
+      eta: '',
       createdAt: row.created_at,
     };
 
@@ -1599,7 +1526,7 @@ export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => 
  */
 export const getProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT 
@@ -1642,14 +1569,14 @@ export const getProfile = async (req: AuthenticatedRequest, res: Response) => {
       avatarUri: row.avatar_url || undefined,
       email: row.email,
       phone: row.phone || '',
-      baseLocation: row.location || DEFAULT_TRANSPORTER_PROFILE.baseLocation,
-      vehicleType: row.vehicle_type || DEFAULT_TRANSPORTER_PROFILE.vehicleType,
-      vehiclePlate: row.vehicle_plate || DEFAULT_TRANSPORTER_PROFILE.vehiclePlate,
+      baseLocation: row.location || '',
+      vehicleType: row.vehicle_type || '',
+      vehiclePlate: decryptVehiclePlate(row.vehicle_plate),
       isVerified: Boolean(row.verified),
-      rating: Number(row.rating) || DEFAULT_TRANSPORTER_PROFILE.rating,
+      rating: Number(row.rating) || 0,
       completedJobs: Number(row.completed_jobs) || 0,
       totalEarnings: formattedEarnings,
-      onTimeDeliveryRate: row.on_time_rate || DEFAULT_TRANSPORTER_PROFILE.onTimeRate,
+      onTimeDeliveryRate: row.on_time_rate || '',
     };
 
     return res.status(200).json({
@@ -1672,7 +1599,7 @@ export const getProfile = async (req: AuthenticatedRequest, res: Response) => {
  */
 export const updateProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const {
       name,
       phone,
@@ -1699,9 +1626,12 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
     const trimmedName = name.trim();
     const trimmedPhone = phone ? phone.trim() : '';
     const trimmedEmail = email ? email.trim() : '';
-    const trimmedLocation = baseLocation ? baseLocation.trim() : DEFAULT_TRANSPORTER_PROFILE.baseLocation;
-    const trimmedVehicle = vehicleType ? vehicleType.trim() : DEFAULT_TRANSPORTER_PROFILE.vehicleType;
-    const trimmedPlate = vehiclePlate ? vehiclePlate.trim().toUpperCase() : DEFAULT_TRANSPORTER_PROFILE.vehiclePlate;
+    const trimmedLocation = baseLocation ? baseLocation.trim() : '';
+    const trimmedVehicle = vehicleType ? vehicleType.trim() : '';
+    const trimmedPlate = vehiclePlate ? vehiclePlate.trim().toUpperCase() : "";
+
+    if (trimmedPlate && !/^[A-Z0-9 -]{3,20}$/.test(trimmedPlate)) return res.status(400).json({ message: "Enter a valid vehicle number." });
+    const storedPlate = trimmedPlate ? encryptVehiclePlate(trimmedPlate) : null;
 
     // 1. Update basic user details in users table
     await pool.query(
@@ -1725,9 +1655,9 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
           transporterId,
           targetAvatar || null,
           trimmedVehicle,
-          trimmedPlate,
+          storedPlate,
           trimmedVehicle,
-          trimmedPlate,
+          storedPlate,
         ]
       );
     } else {
@@ -1740,31 +1670,11 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
         [
           transporterId,
           trimmedVehicle,
-          trimmedPlate,
+          storedPlate,
           trimmedVehicle,
-          trimmedPlate,
+          storedPlate,
         ]
       );
-    }
-
-    // 3. Keep transporter_vehicle_license vehicle_type and vehicle_plate in sync
-    if (vehicleType !== undefined || vehiclePlate !== undefined) {
-      await ensureVehicleLicenseTableExists();
-      await pool.query(
-        `INSERT INTO transporter_vehicle_license (transporter_id, license_number, vehicle_type, vehicle_plate)
-         VALUES (?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE
-           vehicle_type = COALESCE(?, vehicle_type),
-           vehicle_plate = COALESCE(?, vehicle_plate)`,
-        [
-          transporterId,
-          DEFAULT_VEHICLE_LICENSE.licenseNumber,
-          trimmedVehicle,
-          trimmedPlate,
-          vehicleType !== undefined ? trimmedVehicle : null,
-          vehiclePlate !== undefined ? trimmedPlate : null,
-        ]
-      ).catch(() => {});
     }
 
     // Fetch the final avatar_url to return in the response
@@ -1787,8 +1697,8 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
         baseLocation: trimmedLocation,
         vehicleType: trimmedVehicle,
         vehiclePlate: trimmedPlate,
-        rating: Number(finalProf.rating) || DEFAULT_TRANSPORTER_PROFILE.rating,
-        onTimeDeliveryRate: finalProf.on_time_rate || DEFAULT_TRANSPORTER_PROFILE.onTimeRate,
+        rating: Number(finalProf.rating) || 0,
+        onTimeDeliveryRate: finalProf.on_time_rate || '',
       },
     });
   } catch (error: any) {
@@ -1807,7 +1717,7 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
  */
 export const updateAvatar = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { avatarUrl } = req.body;
 
     if (!avatarUrl || typeof avatarUrl !== 'string') {
@@ -1842,7 +1752,7 @@ export const updateAvatar = async (req: AuthenticatedRequest, res: Response) => 
  */
 export const removeAvatar = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     await pool.query(
       `UPDATE transporter_profiles SET avatar_url = NULL WHERE user_id = ?`,
@@ -1869,7 +1779,7 @@ export const removeAvatar = async (req: AuthenticatedRequest, res: Response) => 
  */
 export const getBankDetails = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     await ensureBankDetailsTableExists();
 
@@ -1894,15 +1804,15 @@ export const getBankDetails = async (req: AuthenticatedRequest, res: Response) =
     }
 
     const row = rows[0];
-    const isVerified = Boolean(row.is_verified ?? DEFAULT_BANK_DETAILS.isVerified);
+    const isVerified = Boolean(row.is_verified);
 
     const bankAccount = {
-      accountHolderName: row.account_holder_name || row.user_name || DEFAULT_BANK_DETAILS.accountHolderName,
-      bankName: row.bank_name || DEFAULT_BANK_DETAILS.bankName,
-      branchName: row.branch_name || DEFAULT_BANK_DETAILS.branchName,
-      branchCode: row.branch_code || DEFAULT_BANK_DETAILS.branchCode,
-      accountNumber: row.account_number || DEFAULT_BANK_DETAILS.accountNumber,
-      accountType: row.account_type || DEFAULT_BANK_DETAILS.accountType,
+      accountHolderName: row.account_holder_name || row.user_name || '',
+      bankName: row.bank_name || '',
+      branchName: row.branch_name || '',
+      branchCode: row.branch_code || '',
+      accountNumber: row.account_number || '',
+      accountType: row.account_type || '',
       isVerified: isVerified,
       verificationStatus: isVerified ? 'Verified' : 'Pending',
       payoutMethod: DEFAULT_BANK_DETAILS.payoutMethod,
@@ -1930,7 +1840,7 @@ export const getBankDetails = async (req: AuthenticatedRequest, res: Response) =
  */
 export const updateBankDetails = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const {
       accountHolderName,
       bankName,
@@ -1957,9 +1867,9 @@ export const updateBankDetails = async (req: AuthenticatedRequest, res: Response
 
     await ensureBankDetailsTableExists();
 
-    const finalBranchName = branchName ? branchName.trim() : DEFAULT_BANK_DETAILS.branchName;
-    const finalBranchCode = branchCode ? branchCode.trim() : DEFAULT_BANK_DETAILS.branchCode;
-    const finalAccountType = accountType || DEFAULT_BANK_DETAILS.accountType;
+    const finalBranchName = branchName ? branchName.trim() : "";
+    const finalBranchCode = branchCode ? branchCode.trim() : "";
+    const finalAccountType = accountType || '';
 
     await pool.query(
       `INSERT INTO transporter_bank_details (
@@ -2016,7 +1926,7 @@ export const updateBankDetails = async (req: AuthenticatedRequest, res: Response
  */
 export const getNotifications = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT id, title, message, type, is_read, icon_emoji, job_id, created_at
@@ -2076,7 +1986,7 @@ export const getNotifications = async (req: AuthenticatedRequest, res: Response)
  */
 export const markNotificationRead = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { id } = req.params;
 
     const [result] = await pool.query<ResultSetHeader>(
@@ -2114,7 +2024,7 @@ export const markNotificationRead = async (req: AuthenticatedRequest, res: Respo
  */
 export const markAllNotificationsRead = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     const [result] = await pool.query<ResultSetHeader>(
       `UPDATE transporter_notifications
@@ -2144,7 +2054,7 @@ export const markAllNotificationsRead = async (req: AuthenticatedRequest, res: R
  */
 export const getNotificationSettings = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT new_jobs_push, current_job_updates_push, offer_status_push, payment_push, sound_and_vibration
@@ -2190,7 +2100,7 @@ export const getNotificationSettings = async (req: AuthenticatedRequest, res: Re
  */
 export const updateNotificationSettings = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const {
       newJobsPush = DEFAULT_NOTIFICATION_SETTINGS.newJobsPush,
       currentJobUpdatesPush = DEFAULT_NOTIFICATION_SETTINGS.currentJobUpdatesPush,
@@ -2253,7 +2163,7 @@ export const updateNotificationSettings = async (req: AuthenticatedRequest, res:
  */
 export const getSupportTickets = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     await ensureSupportTicketsTableExists();
 
     const [rows] = await pool.query<RowDataPacket[]>(
@@ -2320,7 +2230,7 @@ export const getSupportTickets = async (req: AuthenticatedRequest, res: Response
  */
 export const createSupportTicket = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const {
       category,
       subject,
@@ -2404,7 +2314,7 @@ export const createSupportTicket = async (req: AuthenticatedRequest, res: Respon
  */
 export const getVehicleLicense = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     await ensureVehicleLicenseTableExists();
 
     const [rows] = await pool.query<RowDataPacket[]>(
@@ -2429,49 +2339,49 @@ export const getVehicleLicense = async (req: AuthenticatedRequest, res: Response
 
     const row = rows[0];
 
-    let categories = DEFAULT_VEHICLE_LICENSE.licenseCategories;
+    let categories = [] as string[];
     if (row.license_categories) {
       try {
         categories = typeof row.license_categories === 'string'
           ? JSON.parse(row.license_categories)
           : row.license_categories;
       } catch {
-        categories = DEFAULT_VEHICLE_LICENSE.licenseCategories;
+        categories = [] as string[];
       }
     }
 
     const vehicleLicenseData = {
-      driverName: row.user_name || DEFAULT_VEHICLE_LICENSE.driverName,
-      licenseNumber: row.license_number || DEFAULT_VEHICLE_LICENSE.licenseNumber,
-      licenseExpiry: row.license_expiry || DEFAULT_VEHICLE_LICENSE.licenseExpiry,
-      licenseIssueDate: row.license_issue_date || DEFAULT_VEHICLE_LICENSE.licenseIssueDate,
+      driverName: row.user_name || '',
+      licenseNumber: row.license_number || '',
+      licenseExpiry: row.license_expiry || '',
+      licenseIssueDate: row.license_issue_date || '',
       licenseCategories: categories,
-      nicNumber: row.nic_number || DEFAULT_VEHICLE_LICENSE.nicNumber,
-      bloodGroup: row.blood_group || DEFAULT_VEHICLE_LICENSE.bloodGroup,
-      licenseFrontPhotoUri: row.license_front_photo_url || DEFAULT_VEHICLE_LICENSE.licenseFrontPhotoUri,
-      licenseBackPhotoUri: row.license_back_photo_url || DEFAULT_VEHICLE_LICENSE.licenseBackPhotoUri,
-      licenseStatus: row.license_status || DEFAULT_VEHICLE_LICENSE.licenseStatus,
+      nicNumber: row.nic_number || '',
+      bloodGroup: row.blood_group || '',
+      licenseFrontPhotoUri: row.license_front_photo_url || '',
+      licenseBackPhotoUri: row.license_back_photo_url || '',
+      licenseStatus: row.license_status || '',
 
-      vehicleType: row.vehicle_type || row.profile_vehicle_type || DEFAULT_VEHICLE_LICENSE.vehicleType,
-      vehiclePlate: row.vehicle_plate || row.profile_vehicle_plate || DEFAULT_VEHICLE_LICENSE.vehiclePlate,
-      vehicleMakeModel: row.vehicle_make_model || DEFAULT_VEHICLE_LICENSE.vehicleMakeModel,
-      vehicleYear: row.vehicle_year || DEFAULT_VEHICLE_LICENSE.vehicleYear,
-      vehicleColor: row.vehicle_color || DEFAULT_VEHICLE_LICENSE.vehicleColor,
-      maxCapacityKg: Number(row.max_capacity_kg) || DEFAULT_VEHICLE_LICENSE.maxCapacityKg,
-      cargoDimensions: row.cargo_dimensions || DEFAULT_VEHICLE_LICENSE.cargoDimensions,
-      fuelType: row.fuel_type || DEFAULT_VEHICLE_LICENSE.fuelType,
+      vehicleType: row.vehicle_type || row.profile_vehicle_type || '',
+      vehiclePlate: decryptVehiclePlate(row.profile_vehicle_plate || row.vehicle_plate),
+      vehicleMakeModel: row.vehicle_make_model || '',
+      vehicleYear: row.vehicle_year || '',
+      vehicleColor: row.vehicle_color || '',
+      maxCapacityKg: Number(row.max_capacity_kg) || 0,
+      cargoDimensions: row.cargo_dimensions || '',
+      fuelType: row.fuel_type || '',
       refrigerated: Boolean(row.refrigerated),
-      vehiclePhotoUri: row.vehicle_photo_url || DEFAULT_VEHICLE_LICENSE.vehiclePhotoUri,
+      vehiclePhotoUri: row.vehicle_photo_url || '',
 
-      revenueLicenseNo: row.revenue_license_no || DEFAULT_VEHICLE_LICENSE.revenueLicenseNo,
-      revenueLicenseExpiry: row.revenue_license_expiry || DEFAULT_VEHICLE_LICENSE.revenueLicenseExpiry,
-      insuranceProvider: row.insurance_provider || DEFAULT_VEHICLE_LICENSE.insuranceProvider,
-      insurancePolicyNo: row.insurance_policy_no || DEFAULT_VEHICLE_LICENSE.insurancePolicyNo,
-      insuranceExpiry: row.insurance_expiry || DEFAULT_VEHICLE_LICENSE.insuranceExpiry,
-      emissionCertificateStatus: row.emission_cert_status || DEFAULT_VEHICLE_LICENSE.emissionCertificateStatus,
-      emissionCertificateExpiry: row.emission_cert_expiry || DEFAULT_VEHICLE_LICENSE.emissionCertificateExpiry,
-      verificationDate: row.verification_date || DEFAULT_VEHICLE_LICENSE.verificationDate,
-      verificationStatus: row.verification_status || DEFAULT_VEHICLE_LICENSE.verificationStatus,
+      revenueLicenseNo: row.revenue_license_no || '',
+      revenueLicenseExpiry: row.revenue_license_expiry || '',
+      insuranceProvider: row.insurance_provider || '',
+      insurancePolicyNo: row.insurance_policy_no || '',
+      insuranceExpiry: row.insurance_expiry || '',
+      emissionCertificateStatus: row.emission_cert_status || '',
+      emissionCertificateExpiry: row.emission_cert_expiry || '',
+      verificationDate: row.verification_date || '',
+      verificationStatus: row.verification_status || '',
     };
 
     return res.status(200).json({
@@ -2495,7 +2405,7 @@ export const getVehicleLicense = async (req: AuthenticatedRequest, res: Response
  */
 export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const {
       licenseNumber,
       licenseExpiry,
@@ -2515,11 +2425,13 @@ export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Respo
     await ensureVehicleLicenseTableExists();
 
     const finalPlate = vehiclePlate.trim().toUpperCase();
+    if (!/^[A-Z0-9 -]{3,20}$/.test(finalPlate)) return res.status(400).json({ message: "Enter a valid vehicle number." });
+    const storedPlate = encryptVehiclePlate(finalPlate);
     const finalLicenseNo = licenseNumber.trim().toUpperCase();
     const finalVehicleType = vehicleType.trim();
-    const finalLicenseExpiry = licenseExpiry ? licenseExpiry.trim() : DEFAULT_VEHICLE_LICENSE.licenseExpiry;
-    const finalMakeModel = vehicleMakeModel ? vehicleMakeModel.trim() : DEFAULT_VEHICLE_LICENSE.vehicleMakeModel;
-    const finalCapacity = parseInt(String(maxCapacityKg), 10) || DEFAULT_VEHICLE_LICENSE.maxCapacityKg;
+    const finalLicenseExpiry = licenseExpiry ? licenseExpiry.trim() : "";
+    const finalMakeModel = vehicleMakeModel ? vehicleMakeModel.trim() : "";
+    const finalCapacity = parseInt(String(maxCapacityKg), 10) || '';
 
     // 1. Upsert into transporter_vehicle_license
     await pool.query(
@@ -2533,7 +2445,7 @@ export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Respo
         vehicle_type = VALUES(vehicle_type),
         vehicle_make_model = VALUES(vehicle_make_model),
         max_capacity_kg = VALUES(max_capacity_kg)`,
-      [transporterId, finalLicenseNo, finalLicenseExpiry, finalPlate, finalVehicleType, finalMakeModel, finalCapacity]
+      [transporterId, finalLicenseNo, finalLicenseExpiry, storedPlate, finalVehicleType, finalMakeModel, finalCapacity]
     );
 
     // 2. Keep transporter_profiles vehicle_type and vehicle_plate in sync
@@ -2543,7 +2455,7 @@ export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Respo
        ON DUPLICATE KEY UPDATE
          vehicle_type = VALUES(vehicle_type),
          vehicle_plate = VALUES(vehicle_plate)`,
-      [transporterId, finalVehicleType, finalPlate]
+      [transporterId, finalVehicleType, storedPlate]
     ).catch(() => {});
 
     return res.status(200).json({
@@ -2574,7 +2486,7 @@ export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Respo
  */
 export const updateVehicleLicenseDocument = async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const transporterId = req.user?.id || DEFAULT_TRANSPORTER_ID;
+    const transporterId = req.user!.id;
     const { target, uri, photoUri, photoUrl } = req.body;
 
     const finalPhoto = uri || photoUri || photoUrl;

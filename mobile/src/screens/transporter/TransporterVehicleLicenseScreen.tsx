@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -303,7 +304,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
         if (photoUploadTarget === "vehicle") next.vehiclePhotoUri = uri;
 
         // Update shared mock
-        Object.assign(MOCK_TRANSPORTER_VEHICLE_LICENSE, next);
+
         return next;
       });
 
@@ -365,11 +366,6 @@ export const TransporterVehicleLicenseScreen: React.FC<
         ...json.data,
       };
 
-      // Keep global mocks updated
-      Object.assign(MOCK_TRANSPORTER_VEHICLE_LICENSE, updatedData);
-      MOCK_TRANSPORTER_PROFILE.vehiclePlate = updatedData.vehiclePlate;
-      MOCK_TRANSPORTER_PROFILE.vehicleType = updatedData.vehicleType;
-
       setData(updatedData);
       setProfile((prev) => ({
         ...prev,
@@ -399,7 +395,6 @@ export const TransporterVehicleLicenseScreen: React.FC<
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* ================= 1. HEADER ================= */}

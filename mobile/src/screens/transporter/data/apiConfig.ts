@@ -1,15 +1,6 @@
-import { Platform } from "react-native";
+import { resolvedBaseUrl } from "../../../api/client";
 
-/**
- * Transporter Module API Endpoints Configuration
- * Centralized API URLs separated from UI screen components.
- */
-export const TRANSPORTER_API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_URL
-    ? `${process.env.EXPO_PUBLIC_API_URL}/transporter`
-    : Platform.OS === "android"
-    ? "http://10.0.2.2:5000/api/transporter"
-    : "http://localhost:5000/api/transporter";
+export const TRANSPORTER_API_BASE_URL = resolvedBaseUrl + "/transporter";
 
 export const TRANSPORTER_API_ENDPOINTS = {
   home: `${TRANSPORTER_API_BASE_URL}/home`,

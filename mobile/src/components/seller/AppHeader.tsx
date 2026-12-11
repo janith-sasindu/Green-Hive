@@ -30,7 +30,7 @@ export const AppHeader = ({ title, showBack = false, action }: AppHeaderProps) =
       style={{ paddingTop: insets.top }}
       className="border-b border-gray-100 bg-white dark:border-slate-700 dark:bg-slate-800"
     >
-      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={theme.surface} />
+      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} />
       <View className="h-14 flex-row items-center px-4">
         {showBack ? (
           <TouchableOpacity

@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch, setSession } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -73,11 +74,6 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
       const json = await response.json();
       if (json.success && json.data) {
         const nextAvatarUri = json.data.avatarUri || json.data.avatarUrl || undefined;
-        if (nextAvatarUri) {
-          MOCK_TRANSPORTER_PROFILE.avatarUri = nextAvatarUri;
-        } else {
-          delete MOCK_TRANSPORTER_PROFILE.avatarUri;
-        }
         setProfile((prev) => ({
           ...prev,
           ...json.data,
@@ -236,7 +232,6 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
       ...prev,
       avatarUri: uploadedUri,
     }));
-    MOCK_TRANSPORTER_PROFILE.avatarUri = uploadedUri;
     setShowPreviewModal(false);
     setTempPhotoUri(null);
 
@@ -278,7 +273,6 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
             delete next.avatarUri;
             return next;
           });
-          delete MOCK_TRANSPORTER_PROFILE.avatarUri;
 
           // Remove avatar from backend database
           const AVATAR_API = TRANSPORTER_API_ENDPOINTS.avatar;
@@ -355,6 +349,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
         primaryButtonText: PROFILE_ALERTS.signOut.primaryButtonText,
         secondaryButtonText: PROFILE_ALERTS.signOut.secondaryButtonText,
         onPrimaryPress: () => {
+          setSession(null, null);
           let rootNav = navigation;
           while (rootNav?.getParent && rootNav.getParent()) {
             rootNav = rootNav.getParent();
@@ -405,7 +400,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
 
   return (
     <View className="flex-1 bg-[#F4F7F5] dark:bg-slate-900">
-      <StatusBar barStyle={colors.statusBar} backgroundColor={colors.statusBg} />
+      <StatusBar barStyle={colors.statusBar} />
 
       {/* Top Header Bar */}
       <SafeAreaView edges={["top"]} className="bg-[#F4F7F5] dark:bg-slate-900">

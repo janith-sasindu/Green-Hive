@@ -26,9 +26,10 @@ export const verifyAdmin = (
       return;
     }
     const token = authHeader.split(' ')[1];
-    const secret = process.env.JWT_SECRET || 'green_hive_super_secret_key_2026';
+    const secret = process.env.JWT_SECRET;
     // Verify token signature and expiration
-    const decoded = jwt.verify(token, secret) as {
+    if (!secret) throw new Error('JWT secret is missing');
+    const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] }) as {
       id: number;
       email: string;
       role: string;

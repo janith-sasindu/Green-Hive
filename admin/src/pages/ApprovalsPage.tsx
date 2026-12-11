@@ -55,10 +55,8 @@ export default function ApprovalsPage() {
           phone: a.user_phone,
           location: a.user_location,
           docType: a.doc_type,
-          idNumber: a.id_number,
-          documentImage:
-            a.document_image_url ||
-            'https://images.unsplash.com/photo-1633265486064-086b219458ec?w=600&auto=format&fit=crop&q=80',
+          idNumber: a.id_number ?? "",
+          documentImage: a.document_image_url ?? '',
           status: a.status,
           submittedAt: a.submitted_at ? a.submitted_at.split('T')[0] : 'N/A',
           submittedFull: a.submitted_at ? new Date(a.submitted_at).toLocaleString() : 'N/A',

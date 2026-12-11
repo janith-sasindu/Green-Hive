@@ -28,7 +28,8 @@ import {
   updateVehicleLicense,
   updateVehicleLicenseDocument,
 } from '../controllers/transporter.controller';
-import { authenticateToken } from '../middleware/auth';
+import { requireMarketplaceRole } from '../middleware/marketplaceAuth';
+const authenticateToken = requireMarketplaceRole('transporter');
 
 const router = Router();
 
@@ -39,10 +40,10 @@ router.get('/home', authenticateToken, getHomeScreenData);
 router.get('/jobs/active', authenticateToken, getActiveJob);
 
 // Available Jobs Endpoints
-router.get('/jobs/available', getAvailableJobs);
+router.get('/jobs/available', authenticateToken, getAvailableJobs);
 
 // Single Job Details & Offers
-router.get('/jobs/:id', getJobById);
+router.get('/jobs/:id', authenticateToken, getJobById);
 router.post('/jobs/:id/offers', authenticateToken, submitJobOffer);
 
 // Transporter My Offers Endpoints

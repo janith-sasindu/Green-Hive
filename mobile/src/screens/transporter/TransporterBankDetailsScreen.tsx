@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -253,7 +254,7 @@ export const TransporterBankDetailsScreen: React.FC<
       };
 
       // Persist to shared mock store for instant tab switches
-      Object.assign(MOCK_TRANSPORTER_BANK_ACCOUNT, updatedAccount);
+
       setBankAccount(updatedAccount);
       setIsEditing(false);
 
@@ -295,7 +296,6 @@ export const TransporterBankDetailsScreen: React.FC<
     >
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* ================= 1. HEADER ================= */}

@@ -91,7 +91,7 @@ const farmerSummary = (row: Row) => ({
   id: num(row.farmer_id),
   name: row.farmer_name ?? 'Farmer',
   location: row.farmer_location ?? '',
-  rating: num(row.farmer_rating) || 5,
+  rating: num(row.farmer_rating),
   isVerified: Boolean(row.farmer_verified),
 });
 
@@ -103,14 +103,14 @@ async function buildState(sellerId: number) {
   const extra = (profileRows as Row[])[0] ?? {};
 
   const FARMER_COLS = `u.name AS farmer_name, u.location AS farmer_location, u.verified AS farmer_verified,
-    COALESCE(fp.rating, 5) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address`;
+    COALESCE(fp.rating, 0) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address`;
   const FARMER_JOIN = `LEFT JOIN users u ON u.id = %ID% LEFT JOIN farmer_profiles fp ON fp.user_id = u.id`;
 
   // Marketplace
   const [adRows] = await pool.query(
     `SELECT a.*, a.farmer_id AS farmer_id, ${FARMER_COLS}
      FROM selling_ads a ${FARMER_JOIN.replace('%ID%', 'a.farmer_id')}
-     WHERE a.status IN ('active', 'sold') ORDER BY a.created_at DESC`,
+     WHERE a.status IN ('active', 'sold_out') ORDER BY a.created_at DESC`,
   );
   const products = (adRows as Row[]).map((r) => ({
     id: r.id,
@@ -146,7 +146,7 @@ async function buildState(sellerId: number) {
   const jobIds = jobs.map((j) => j.id);
   const [offerRows] = await pool.query(
     `SELECT t.*, u.name AS transporter_name,
-            COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 5) AS rating
+            COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 0) AS rating
      FROM transport_offers t
      LEFT JOIN users u ON u.id = t.transporter_id
      LEFT JOIN transporter_profiles tp ON tp.user_id = t.transporter_id
@@ -218,7 +218,7 @@ async function buildState(sellerId: number) {
           id: t.transporter_id,
           name: t.transporter_name ?? 'Transporter',
           vehicle: t.vehicle || 'Vehicle on request',
-          rating: num(t.rating) || 5,
+          rating: num(t.rating),
           completedJobs: 0,
         },
         proposedCost: num(t.quote_price),
@@ -251,8 +251,8 @@ async function buildState(sellerId: number) {
     sellerId,
     productName: r.title,
     category: toAppCategory(r.category),
-    quantityNeededKg: num(r.quantity_needed),
-    maxBudgetPerKg: num(r.offered_price_per_kg),
+    quantityNeededKg: num(r.quantity_required),
+    maxBudgetPerKg: num(r.target_price_per_kg),
     deliveryLocation: r.location,
     description: r.description ?? '',
     deadlineDate: dateOnly(r.deadline),
@@ -399,7 +399,7 @@ export const createRequirement = handler(async (req) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.deadlineDate ?? ''))) throw new HttpError(400, 'Enter a valid deadline date.');
 
   const [result] = await pool.query(
-    `INSERT INTO requirement_ads (seller_id, title, category, offered_price_per_kg, quantity_needed, unit, location, deadline, description, status)
+    `INSERT INTO requirement_ads (seller_id, title, category, target_price_per_kg, quantity_required, unit, location, deadline, description, status)
      VALUES (?, ?, ?, ?, ?, 'kg', ?, ?, ?, 'active')`,
     [req.sellerId, productName, toDbCategory(String(b.category ?? 'Vegetables')), budget, quantity, location, b.deadlineDate, String(b.description ?? '').trim()],
   );
@@ -443,7 +443,7 @@ export const placeOrder = handler(async (req) => {
         throw new HttpError(409, `Only ${num(ad.quantity_available)} kg available from this farmer.`);
       }
       const remaining = num(ad.quantity_available) - quantityKg;
-      await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold' : 'active', ad.id]);
+      await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold_out' : 'active', ad.id]);
       line = { farmerId: ad.farmer_id, productName: ad.title, quantityKg, pricePerKg: num(ad.price_per_kg), adId: ad.id, requirementId: null, pickup: ad.pickup };
     } else if (source?.kind === 'fulfillment') {
       const [rows] = await conn.query(
