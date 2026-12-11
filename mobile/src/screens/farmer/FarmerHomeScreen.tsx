@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -14,9 +14,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { AddProductModal } from "./AddProductModal";
 import { FarmerProductsScreen } from "./FarmerProductsScreen";
 import { FarmerRequirementsScreen } from "./FarmerRequirementsScreen";
-import { FarmerOrdersScreen } from "./FarmerOrdersScreen";
+import { FarmerOrdersScreen, FarmerOrder } from "./FarmerOrdersScreen";
 import { FarmerProfileScreen } from "./FarmerProfileScreen";
-import { getActiveUser } from "../../data/mockAuth";
+import { apiClient, getActiveUser, setSession } from "../../api/client";
 
 interface FarmerHomeScreenProps {
   navigation?: any;
@@ -30,9 +30,9 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
 
   // Dynamically resolve logged-in user profile info
   const currentUser = route?.params?.user || getActiveUser();
-  const farmerName = route?.params?.userName || currentUser?.name || "Sunil Perera";
+  const farmerName = route?.params?.userName || currentUser?.name || "Farmer";
   const avatarLetter = (farmerName.trim()[0] || "S").toUpperCase();
-  const farmerLocation = currentUser?.location || "Nuwara Eliya";
+  const farmerLocation = currentUser?.location || "";
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [notificationsModalOpen, setNotificationsModalOpen] = useState(false);
@@ -40,28 +40,41 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   // Dark mode state — owned here and passed to all child screens
   const [isDark, setIsDark] = useState(false);
 
-  const [products, setProducts] = useState([
-    { id: "prod-1", name: "Fresh Cabbage", quantity: "500 kg", unitPrice: "Rs. 80/kg", status: "Active", image: require("../../assets/farmer/cabbage.png") },
-    { id: "prod-2", name: "Organic Carrots", quantity: "300 kg", unitPrice: "Rs. 120/kg", status: "Active", image: require("../../assets/farmer/carrots.png") },
-    { id: "prod-3", name: "Leeks", quantity: "150 kg", unitPrice: "Rs. 200/kg", status: "Active", image: require("../../assets/farmer/leeks.png") },
-  ]);
+  const [products, setProducts] = useState<{ id: string; name: string; quantity: string; unitPrice: string; status: string; image?: { uri: string } }[]>([]);
+  const [orders, setOrders] = useState<FarmerOrder[]>([]);
+  const [notifications, setNotifications] = useState<{ id: number; title: string; message: string; is_read: number }[]>([]);
+  const [earnings, setEarnings] = useState(0);
 
-  const handleAddProduct = (newProd: { name: string; quantity: string; unitPrice: string; category: string }) => {
-    const item = {
-      id: `prod-${Date.now()}`,
-      name: newProd.name,
-      quantity: `${newProd.quantity} kg`,
-      unitPrice: `Rs. ${newProd.unitPrice}/kg`,
-      status: "Active",
-      image: require("../../assets/farmer/cabbage.png"),
-    };
-    setProducts((prev) => [...prev, item]);
-    Alert.alert("Success", `${newProd.name} added to your active listings!`);
+  const loadDashboard = async () => {
+    try {
+      const { data } = await apiClient.get("/farmer/dashboard");
+      setProducts(data.products.map((row: { id: number; title: string; quantity_available: string; unit: string; price_per_kg: string; status: string; image_url?: string }) => ({
+        id: String(row.id), name: row.title, quantity: row.quantity_available + " " + row.unit,
+        unitPrice: "Rs. " + row.price_per_kg + "/" + row.unit, status: row.status === "active" ? "Active" : row.status,
+        image: row.image_url ? { uri: row.image_url } : undefined,
+      })));
+      setOrders(data.orders);
+      setNotifications(data.notifications);
+      setEarnings(Number(data.earnings[0]?.total ?? 0));
+    } catch {
+      Alert.alert("Unable to load dashboard", "Check your connection and try again.");
+    }
+  };
+  useEffect(() => { void loadDashboard(); }, [activeTab]);
+
+  const handleAddProduct = async (product: { name: string; quantity: string; unitPrice: string; category: string; location: string }) => {
+    try {
+      await apiClient.post("/farmer/products", product);
+      setIsAddModalOpen(false);
+      await loadDashboard();
+    } catch {
+      Alert.alert("Unable to add product", "Check the product details and try again.");
+    }
   };
 
   const handleLogout = () => {
-    if (navigation?.canGoBack && navigation.canGoBack()) navigation.goBack();
-    else navigation?.navigate("Welcome");
+    setSession(null, null);
+    navigation?.reset({ index: 0, routes: [{ name: "Login" }] });
   };
 
   // ── Theme token map ──────────────────────────────────────────────────────────
@@ -158,17 +171,17 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               </View>
               <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} activeOpacity={0.8} className="my-3.5 ml-5 self-start flex-row items-center rounded-full bg-[#125324]/90 px-3.5 py-1.5 border border-white/10">
                 <Text className="text-xs mr-1.5">🔔</Text>
-                <Text className="text-xs font-semibold text-[#DCFCE7]">2 new notifications</Text>
+                <Text className="text-xs font-semibold text-[#DCFCE7]">{notifications.filter(item => !item.is_read).length} new notifications</Text>
               </TouchableOpacity>
             </View>
 
             {/* Stats Grid */}
             <View className="mx-4 mt-3.5 flex-row flex-wrap justify-between gap-y-3">
               {[
-                { label: "Active Products", value: String(products.length), icon: "cube-outline", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: () => setActiveTab("Products") },
-                { label: "Active Orders", value: "1", icon: "bag-handle-outline", iconColor: "#EA580C", iconBg: t.iconBgOrange, onPress: () => setActiveTab("Orders") },
-                { label: "Pending Requests", value: "1", icon: "eye-outline", iconColor: "#2563EB", iconBg: t.iconBgBlue, onPress: () => setActiveTab("Requirements") },
-                { label: "Total Earnings", value: "Rs. 0k", icon: "trending-up", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: undefined },
+                { label: "Active Products", value: String(products.filter(product => product.status === "Active").length), icon: "cube-outline", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: () => setActiveTab("Products") },
+                { label: "Active Orders", value: String(orders.filter(order => !["Completed", "Cancelled"].includes(order.order_status)).length), icon: "bag-handle-outline", iconColor: "#EA580C", iconBg: t.iconBgOrange, onPress: () => setActiveTab("Orders") },
+
+                { label: "Total Earnings", value: "Rs. " + earnings.toLocaleString(), icon: "trending-up", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: undefined },
               ].map(({ label, value, icon, iconColor, iconBg, onPress }) => (
                 <TouchableOpacity key={label} disabled={!onPress} onPress={onPress} activeOpacity={0.8}
                   className="w-[48%] rounded-2xl p-4"
@@ -205,46 +218,6 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               ))}
             </View>
 
-            {/* Payment Summary */}
-            <Text style={{ color: t.sectionLabel }} className="mx-4 mt-6 mb-3 text-xs font-bold tracking-wider uppercase">PAYMENT SUMMARY</Text>
-            <View className="mx-4 rounded-2xl p-4 flex-row" style={{ backgroundColor: t.payCardBg, borderWidth: 1, borderColor: t.payCardBorder, elevation: 1 }}>
-              <View className="flex-1 items-center pr-2" style={{ borderRightWidth: 1, borderRightColor: t.payDivider }}>
-                <Text style={{ color: t.payTitle }} className="text-xs font-semibold">Held by Green Hive</Text>
-                <Text style={{ color: t.payValue }} className="text-xl font-bold my-1">Rs. 8,000</Text>
-                <Text style={{ color: t.payTitle }} className="text-xs font-medium">Order #GH-2041</Text>
-              </View>
-              <View className="flex-1 items-center pl-2">
-                <Text style={{ color: t.payTitle }} className="text-xs font-semibold">Total Earned</Text>
-                <Text style={{ color: t.payValue }} className="text-xl font-bold my-1">Rs. 0</Text>
-                <Text style={{ color: t.payTitle }} className="text-xs font-medium">0 orders</Text>
-              </View>
-            </View>
-
-            {/* Recent Orders */}
-            <View className="mx-4 mt-6 mb-3 flex-row items-center justify-between">
-              <Text style={{ color: t.sectionLabel }} className="text-xs font-bold tracking-wider uppercase">RECENT ORDERS</Text>
-              <TouchableOpacity onPress={() => setActiveTab("Orders")} activeOpacity={0.7}>
-                <Text className="text-xs font-semibold text-[#16A34A]">View all</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity onPress={() => setActiveTab("Orders")} activeOpacity={0.8}
-              className="mx-4 rounded-2xl p-3.5 flex-row items-center"
-              style={{ backgroundColor: t.cardBg, borderWidth: 1, borderColor: t.cardBorder, elevation: 2, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
-              <Image source={require("../../assets/farmer/cabbage.png")} className="h-14 w-14 rounded-xl" resizeMode="cover" />
-              <View className="flex-1 ml-3">
-                <Text style={{ color: t.valueText }} className="text-sm font-bold">Fresh Cabbage</Text>
-                <Text style={{ color: t.subText }} className="text-xs mt-0.5">Colombo Fresh Market · 100 kg</Text>
-                <Text style={{ color: isDark ? "#4B6B52" : "#9CA3AF" }} className="text-xs mt-1">#GH-2041</Text>
-              </View>
-              <View className="items-end justify-between self-stretch py-0.5">
-                <View style={{ backgroundColor: t.iconBgBlue }} className="flex-row items-center rounded-full px-2.5 py-0.5">
-                  <View className="h-1.5 w-1.5 rounded-full bg-[#2563EB] mr-1.5" />
-                  <Text className="text-xs font-semibold text-[#2563EB]">In Transit</Text>
-                </View>
-                <Text className="text-sm font-bold text-[#16A34A]">Rs. 8,000</Text>
-              </View>
-            </TouchableOpacity>
-
             {/* Active Products */}
             <View className="mx-4 mt-6 mb-3 flex-row items-center justify-between">
               <Text style={{ color: t.sectionLabel }} className="text-xs font-bold tracking-wider uppercase">ACTIVE PRODUCTS</Text>
@@ -255,7 +228,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             <View className="mx-4 flex-row flex-wrap justify-between gap-y-3">
               {products.slice(0, 3).map((prod) => (
                 <View key={prod.id} className="w-[48%] rounded-2xl overflow-hidden" style={{ backgroundColor: t.cardBg, borderWidth: 1, borderColor: t.cardBorder, elevation: 2, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
-                  <Image source={prod.image} className="h-28 w-full" resizeMode="cover" />
+                  {prod.image && <Image source={prod.image} className="h-28 w-full" resizeMode="cover" />}
                   <View className="p-3">
                     <Text style={{ color: t.valueText }} className="text-sm font-bold" numberOfLines={1}>{prod.name}</Text>
                     <Text style={{ color: t.subText }} className="text-xs mt-0.5">{prod.quantity} · {prod.unitPrice}</Text>
@@ -279,7 +252,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
 
         {activeTab === "Products" && <FarmerProductsScreen products={products} onOpenAddModal={() => setIsAddModalOpen(true)} onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
         {activeTab === "Requirements" && <FarmerRequirementsScreen onBackToHome={() => setActiveTab("Home")} isDark={isDark} farmerId={currentUser?.id} />}
-        {activeTab === "Orders" && <FarmerOrdersScreen onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
+        {activeTab === "Orders" && <FarmerOrdersScreen orders={orders} onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
         {activeTab === "Profile" && (
           <FarmerProfileScreen
             onBackToHome={() => setActiveTab("Home")}
@@ -319,7 +292,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               <View className="flex-row items-center">
                 <Text style={{ color: t.valueText }} className="text-lg font-bold">Notifications</Text>
                 <View style={{ backgroundColor: t.notifBadgeBg }} className="ml-2 px-2 py-0.5 rounded-full">
-                  <Text style={{ color: t.notifBadgeText }} className="text-xs font-bold">2 new</Text>
+                  <Text style={{ color: t.notifBadgeText }} className="text-xs font-bold">{notifications.filter(item => !item.is_read).length} new</Text>
                 </View>
               </View>
               <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} style={{ backgroundColor: t.closeBtnBg }} className="h-8 w-8 rounded-full items-center justify-center">
@@ -327,16 +300,13 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               </TouchableOpacity>
             </View>
             <View className="py-3 gap-3">
-              <View className="p-3 rounded-2xl" style={{ backgroundColor: isDark ? "#132A1A" : "#F0FDF4", borderWidth: 1, borderColor: isDark ? "#1E4D28" : "#DCFCE7" }}>
-                <Text style={{ color: isDark ? "#4ADE80" : "#166534" }} className="text-xs font-bold">Order #GH-2041 Updated</Text>
-                <Text style={{ color: t.subText }} className="text-xs mt-0.5">Your cabbage shipment is now In Transit to Colombo Fresh Market.</Text>
-                <Text style={{ color: isDark ? "#4B6B52" : "#9CA3AF" }} className="text-[10px] mt-1">10 mins ago</Text>
-              </View>
-              <View className="p-3 rounded-2xl" style={{ backgroundColor: isDark ? "#12213A" : "rgba(239,246,255,0.7)", borderWidth: 1, borderColor: isDark ? "#1E3D6A" : "#BFDBFE" }}>
-                <Text style={{ color: isDark ? "#60A5FA" : "#1D4ED8" }} className="text-xs font-bold">New Buyer Requirement</Text>
-                <Text style={{ color: t.subText }} className="text-xs mt-0.5">Colombo buyer requested 250 kg Fresh Cabbage at Rs. 85/kg.</Text>
-                <Text style={{ color: isDark ? "#4B6B52" : "#9CA3AF" }} className="text-[10px] mt-1">1 hour ago</Text>
-              </View>
+              {!notifications.length && <Text style={{ color: t.subText }}>No notifications yet.</Text>}
+              {notifications.map(item => (
+                <View key={item.id} className="p-3">
+                  <Text style={{ color: t.titleText }} className="font-bold">{item.title}</Text>
+                  <Text style={{ color: t.subText }}>{item.message}</Text>
+                </View>
+              ))}
             </View>
             <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} className="mt-2 py-3 rounded-xl items-center justify-center" style={{ backgroundColor: "#166534" }}>
               <Text className="text-xs font-bold text-white">Dismiss</Text>

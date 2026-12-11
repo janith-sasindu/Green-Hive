@@ -91,7 +91,7 @@ const farmerSummary = (row: Row) => ({
   id: num(row.farmer_id),
   name: row.farmer_name ?? 'Farmer',
   location: row.farmer_location ?? '',
-  rating: num(row.farmer_rating) || 5,
+  rating: num(row.farmer_rating),
   isVerified: Boolean(row.farmer_verified),
 });
 
@@ -103,7 +103,7 @@ async function buildState(sellerId: number) {
   const extra = (profileRows as Row[])[0] ?? {};
 
   const FARMER_COLS = `u.name AS farmer_name, u.location AS farmer_location, u.verified AS farmer_verified,
-    COALESCE(fp.rating, 5) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address`;
+    COALESCE(fp.rating, 0) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address`;
   const FARMER_JOIN = `LEFT JOIN users u ON u.id = %ID% LEFT JOIN farmer_profiles fp ON fp.user_id = u.id`;
 
   // Marketplace
@@ -146,7 +146,7 @@ async function buildState(sellerId: number) {
   const jobIds = jobs.map((j) => j.id);
   const [offerRows] = await pool.query(
     `SELECT t.*, u.name AS transporter_name,
-            COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 5) AS rating
+            COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 0) AS rating
      FROM transport_offers t
      LEFT JOIN users u ON u.id = t.transporter_id
      LEFT JOIN transporter_profiles tp ON tp.user_id = t.transporter_id
@@ -218,7 +218,7 @@ async function buildState(sellerId: number) {
           id: t.transporter_id,
           name: t.transporter_name ?? 'Transporter',
           vehicle: t.vehicle || 'Vehicle on request',
-          rating: num(t.rating) || 5,
+          rating: num(t.rating),
           completedJobs: 0,
         },
         proposedCost: num(t.quote_price),

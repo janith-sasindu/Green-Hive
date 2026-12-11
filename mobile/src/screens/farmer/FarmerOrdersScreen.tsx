@@ -1,23 +1,23 @@
-﻿import React from "react";
+import React from "react";
 import { View, Text, ScrollView, Image, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-interface OrderItem {
-  id: string; cropName: string; buyer: string; quantity: string;
-  amount: string; status: string; statusColor: string; statusBg: string; image: any;
+export interface FarmerOrder {
+  order_code: string;
+  product_name: string;
+  buyer: string;
+  quantity: string;
+  total_amount: string;
+  order_status: string;
 }
-
-const mockOrders: OrderItem[] = [
-  { id: "#GH-2041", cropName: "Fresh Cabbage",   buyer: "Colombo Fresh Market", quantity: "100 kg", amount: "Rs. 8,000",  status: "In Transit", statusColor: "#2563EB", statusBg: "#EFF6FF", image: require("../../assets/farmer/cabbage.png") },
-  { id: "#GH-1980", cropName: "Organic Carrots", buyer: "Kandy Organics Co.",   quantity: "200 kg", amount: "Rs. 24,000", status: "Delivered",  statusColor: "#16A34A", statusBg: "#DCFCE7", image: require("../../assets/farmer/carrots.png") },
-];
 
 interface FarmerOrdersScreenProps {
   onBackToHome: () => void;
   isDark: boolean;
+  orders: FarmerOrder[];
 }
 
-export const FarmerOrdersScreen = ({ onBackToHome, isDark }: FarmerOrdersScreenProps) => {
+export const FarmerOrdersScreen = ({ onBackToHome, isDark, orders }: FarmerOrdersScreenProps) => {
   const t = {
     bg:          isDark ? "#0F1A12" : "#F5F8F6",
     headerBg:    isDark ? "#172116" : "#FFFFFF",
@@ -46,7 +46,7 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark }: FarmerOrdersScreenP
           <Text style={{ color: t.titleText }} className="text-xl font-bold">My Orders</Text>
         </View>
         <View style={{ backgroundColor: t.badgeBg }} className="px-2.5 py-1 rounded-full">
-          <Text style={{ color: t.badgeText }} className="text-xs font-semibold">{mockOrders.length} orders</Text>
+          <Text style={{ color: t.badgeText }} className="text-xs font-semibold">{orders.length} orders</Text>
         </View>
       </View>
 
@@ -54,21 +54,22 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark }: FarmerOrdersScreenP
         <Text style={{ color: t.sectionLabel }} className="text-xs font-bold uppercase tracking-wider mb-3">
           Order History & Tracking
         </Text>
-        {mockOrders.map((order) => (
-          <View key={order.id} className="mb-3.5 rounded-2xl p-3.5 flex-row items-center"
+        {!orders.length && <Text style={{ color: t.subText }}>No orders yet.</Text>}
+        {orders.map((order) => (
+          <View key={order.order_code} className="mb-3.5 rounded-2xl p-3.5 flex-row items-center"
             style={{ backgroundColor: t.cardBg, borderWidth: 1, borderColor: t.cardBorder, elevation: 2, shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
-            <Image source={order.image} className="h-16 w-16 rounded-xl" resizeMode="cover" />
+            <Ionicons name="cube-outline" size={24} color={t.badgeText} />
             <View className="flex-1 ml-3">
-              <Text style={{ color: t.titleText }} className="text-sm font-bold">{order.cropName}</Text>
-              <Text style={{ color: t.subText }} className="text-xs mt-0.5">{order.buyer} · {order.quantity}</Text>
-              <Text style={{ color: t.idText }} className="text-xs mt-1">{order.id}</Text>
+              <Text style={{ color: t.titleText }} className="text-sm font-bold">{order.product_name}</Text>
+              <Text style={{ color: t.subText }} className="text-xs mt-0.5">{order.buyer} · {order.quantity} kg</Text>
+              <Text style={{ color: t.idText }} className="text-xs mt-1">{order.order_code}</Text>
             </View>
             <View className="items-end justify-between self-stretch py-0.5">
-              <View className="flex-row items-center rounded-full px-2.5 py-1" style={{ backgroundColor: t.statusBgFn(order.statusBg) }}>
-                <View className="h-1.5 w-1.5 rounded-full mr-1.5" style={{ backgroundColor: order.statusColor }} />
-                <Text className="text-xs font-semibold" style={{ color: order.statusColor }}>{order.status}</Text>
+              <View className="flex-row items-center rounded-full px-2.5 py-1" style={{ backgroundColor: t.badgeBg }}>
+                <View className="h-1.5 w-1.5 rounded-full mr-1.5" style={{ backgroundColor: t.badgeText }} />
+                <Text className="text-xs font-semibold" style={{ color: t.badgeText }}>{order.order_status}</Text>
               </View>
-              <Text className="text-sm font-bold text-[#16A34A]">{order.amount}</Text>
+              <Text className="text-sm font-bold text-[#16A34A]">Rs. {Number(order.total_amount).toLocaleString()}</Text>
             </View>
           </View>
         ))}

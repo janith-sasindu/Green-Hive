@@ -1,3 +1,4 @@
+import { encryptVehiclePlate } from '../config/vehiclePlate';
 import fs from 'fs';
 import path from 'path';
 import { RowDataPacket } from 'mysql2';
@@ -80,12 +81,35 @@ async function migrateExistingTables() {
   }
 }
 
+async function migrateRegistrationStorage() {
+  const [documents] = await pool.query<RowDataPacket[]>("SHOW COLUMNS FROM identity_documents");
+  if (documents.some(col => (col.Field === 'id_number' && col.Null === 'NO') ||
+      (col.Field === 'document_image_url' && col.Type !== 'mediumtext'))) {
+    await pool.query('ALTER TABLE identity_documents MODIFY id_number VARCHAR(100) DEFAULT NULL, MODIFY document_image_url MEDIUMTEXT');
+  }
+  for (const table of ['transporter_profiles', 'transporter_vehicle_license']) {
+    const [columns] = await pool.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table} LIKE 'vehicle_plate'`);
+    const [plates] = await pool.query<RowDataPacket[]>(
+      `SELECT id, vehicle_plate FROM ${table} WHERE vehicle_plate IS NOT NULL AND vehicle_plate <> '' AND vehicle_plate NOT LIKE 'v1:%'`,
+    );
+    const encrypted = plates.map(row => ({ id: row.id, vehicle_plate: row.vehicle_plate, ciphertext: encryptVehiclePlate(row.vehicle_plate) }));
+    if (columns[0].Type !== 'varchar(512)' || columns[0].Default !== null) {
+      await pool.query(`ALTER TABLE ${table} MODIFY vehicle_plate VARCHAR(512) DEFAULT NULL`);
+    }
+    for (const row of encrypted) {
+      await pool.execute(`UPDATE ${table} SET vehicle_plate = ? WHERE id = ? AND vehicle_plate = ?`,
+        [row.ciphertext, row.id, row.vehicle_plate]);
+    }
+  }
+}
+
 async function main() {
   try {
     await applySchema('schema.sql');
     await applySchema('shared_schema.sql');
     await applySchema('seller_schema.sql');
     await migrateExistingTables();
+    await migrateRegistrationStorage();
     console.log('Green Hive database schema is ready.');
   } finally {
     await pool.end();

@@ -1,3 +1,4 @@
+import { setSession } from "../../api/client";
 import React, { useState } from 'react';
 import { Image, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { CommonActions, NavigationProp, ParamListBase } from '@react-navigation/native';
@@ -67,6 +68,7 @@ export const ProfileScreen = () => {
   };
 
   const signOut = () => {
+    setSession(null, null);
     setSignOutVisible(false);
     // Walk up to the app's root stack, which owns the Welcome screen
     let root: NavigationProp<ParamListBase> | undefined = navigation.getParent();

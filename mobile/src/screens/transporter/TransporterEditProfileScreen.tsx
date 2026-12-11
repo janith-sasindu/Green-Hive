@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -315,21 +316,6 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
       const json = await response.json();
 
       if (json.success) {
-        // Sync local mock data for offline resilience
-        MOCK_TRANSPORTER_PROFILE.name = trimmedName;
-        MOCK_TRANSPORTER_PROFILE.avatarLetter = trimmedName.charAt(0).toUpperCase();
-        MOCK_TRANSPORTER_PROFILE.phone = trimmedPhone;
-        MOCK_TRANSPORTER_PROFILE.email = trimmedEmail;
-        MOCK_TRANSPORTER_PROFILE.baseLocation = trimmedLocation;
-        MOCK_TRANSPORTER_PROFILE.vehicleType = trimmedVehicle;
-        MOCK_TRANSPORTER_PROFILE.vehiclePlate = trimmedPlate;
-
-        if (avatarUri) {
-          MOCK_TRANSPORTER_PROFILE.avatarUri = avatarUri;
-        } else {
-          delete MOCK_TRANSPORTER_PROFILE.avatarUri;
-        }
-
         const updatedProfile: TransporterProfile = {
           ...MOCK_TRANSPORTER_PROFILE,
           ...(json.data || {}),
@@ -380,7 +366,6 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* Header */}
