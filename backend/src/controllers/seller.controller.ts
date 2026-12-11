@@ -110,7 +110,7 @@ async function buildState(sellerId: number) {
   const [adRows] = await pool.query(
     `SELECT a.*, a.farmer_id AS farmer_id, ${FARMER_COLS}
      FROM selling_ads a ${FARMER_JOIN.replace('%ID%', 'a.farmer_id')}
-     WHERE a.status IN ('active', 'sold') ORDER BY a.created_at DESC`,
+     WHERE a.status IN ('active', 'sold_out') ORDER BY a.created_at DESC`,
   );
   const products = (adRows as Row[]).map((r) => ({
     id: r.id,
@@ -251,8 +251,8 @@ async function buildState(sellerId: number) {
     sellerId,
     productName: r.title,
     category: toAppCategory(r.category),
-    quantityNeededKg: num(r.quantity_needed),
-    maxBudgetPerKg: num(r.offered_price_per_kg),
+    quantityNeededKg: num(r.quantity_required),
+    maxBudgetPerKg: num(r.target_price_per_kg),
     deliveryLocation: r.location,
     description: r.description ?? '',
     deadlineDate: dateOnly(r.deadline),
@@ -399,7 +399,7 @@ export const createRequirement = handler(async (req) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.deadlineDate ?? ''))) throw new HttpError(400, 'Enter a valid deadline date.');
 
   const [result] = await pool.query(
-    `INSERT INTO requirement_ads (seller_id, title, category, offered_price_per_kg, quantity_needed, unit, location, deadline, description, status)
+    `INSERT INTO requirement_ads (seller_id, title, category, target_price_per_kg, quantity_required, unit, location, deadline, description, status)
      VALUES (?, ?, ?, ?, ?, 'kg', ?, ?, ?, 'active')`,
     [req.sellerId, productName, toDbCategory(String(b.category ?? 'Vegetables')), budget, quantity, location, b.deadlineDate, String(b.description ?? '').trim()],
   );
@@ -443,7 +443,7 @@ export const placeOrder = handler(async (req) => {
         throw new HttpError(409, `Only ${num(ad.quantity_available)} kg available from this farmer.`);
       }
       const remaining = num(ad.quantity_available) - quantityKg;
-      await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold' : 'active', ad.id]);
+      await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold_out' : 'active', ad.id]);
       line = { farmerId: ad.farmer_id, productName: ad.title, quantityKg, pricePerKg: num(ad.price_per_kg), adId: ad.id, requirementId: null, pickup: ad.pickup };
     } else if (source?.kind === 'fulfillment') {
       const [rows] = await conn.query(
