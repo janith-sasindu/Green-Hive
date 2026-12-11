@@ -192,6 +192,6 @@ export const verifyMockLogin = (
 
   return {
     success: false,
-    error: "Invalid username or password. (Use 'farmer'/'farmer', 'seller'/'seller', 'transporter'/'transporter', or 'user'/'user')",
+    error: "Invalid username or password.",
   };
 };
