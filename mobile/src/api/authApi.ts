@@ -68,13 +68,20 @@ export function getHomeRouteForRole(role?: string): 'FarmerHome' | 'SellerHome' 
 
 export function extractAuthErrorMessage(err: unknown, fallback: string): string {
   if (isAxiosError(err)) {
-    const data = err.response?.data as { message?: string } | undefined;
-    if (data?.message) return data.message;
+    const data = err.response?.data as { message?: string; error?: string } | string | undefined;
+    if (typeof data === 'object' && data !== null) {
+      if (data.message) return data.message;
+      if (data.error) return data.error;
+    }
     if (!err.response) {
       return 'Unable to reach the server. Please try again.';
     }
+    if (err.response.status === 404) {
+      return 'Auth endpoint (/api/auth/google) not found on the backend server yet. Deploy the latest backend to Render or test against your local backend.';
+    }
+    return `${fallback} (HTTP ${err.response.status})`;
   }
-  return fallback;
+  return err instanceof Error && err.message ? err.message : fallback;
 }
 
 export const authApi = {
