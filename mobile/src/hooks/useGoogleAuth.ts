@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 
@@ -27,10 +28,22 @@ export function useGoogleAuth({ onSuccess, onError }: UseGoogleAuthOptions) {
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
+  // Provide a non-undefined fallback so expo-auth-session's invariantClientId
+  // never crashes render on iOS or when Metro hasn't reloaded .env yet.
+  const fallbackClientId = webClientId || androidClientId || iosClientId || 'unconfigured';
+  const hasPlatformClientId = Boolean(
+    Platform.select({
+      ios: iosClientId || webClientId,
+      android: androidClientId || webClientId,
+      default: webClientId,
+    })
+  );
+
   const [request, response, promptAsync] = Google.useAuthRequest({
-    webClientId,
-    androidClientId,
-    ...(iosClientId ? { iosClientId } : {}),
+    clientId: fallbackClientId,
+    webClientId: webClientId || fallbackClientId,
+    androidClientId: androidClientId || fallbackClientId,
+    iosClientId: iosClientId || fallbackClientId,
   });
 
   useEffect(() => {
@@ -63,7 +76,7 @@ export function useGoogleAuth({ onSuccess, onError }: UseGoogleAuthOptions) {
   }, [response]);
 
   return {
-    isConfigured: Boolean(webClientId || androidClientId),
+    isConfigured: hasPlatformClientId,
     isReady: Boolean(request),
     promptGoogleAuth: () => promptAsync(),
   };
