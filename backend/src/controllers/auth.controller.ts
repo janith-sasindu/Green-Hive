@@ -425,22 +425,25 @@ export const getCurrentUser = async (req: Request, res: Response) => {
   }
 
   try {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT u.id, u.name, u.email, u.phone, u.role, u.location, u.verified, u.status,
-              id_doc.status AS document_status, id_doc.rejection_reason
-       FROM users u
-       LEFT JOIN identity_documents id_doc
-         ON id_doc.id = (
-           SELECT d.id FROM identity_documents d
-           WHERE d.user_id = u.id
-           ORDER BY d.submitted_at DESC, d.id DESC
-           LIMIT 1
-         )
-       WHERE u.id = ?
-       LIMIT 1`,
-      [userId]
-    );
-    const user = rows[0];
+    const [[userRows], [docRows]] = await Promise.all([
+      pool.execute<RowDataPacket[]>(
+        `SELECT id, name, email, phone, role, location, verified, status
+         FROM users
+         WHERE id = ?
+         LIMIT 1`,
+        [userId]
+      ),
+      pool.execute<RowDataPacket[]>(
+        `SELECT status AS document_status, rejection_reason
+         FROM identity_documents
+         WHERE user_id = ?
+         ORDER BY submitted_at DESC, id DESC
+         LIMIT 1`,
+        [userId]
+      ),
+    ]);
+    const user = userRows[0];
+    const latestDoc = docRows[0];
 
     if (!user || !VALID_ROLES.has(user.role as MarketplaceRole) || user.status !== 'active') {
       return res.status(403).json({ success: false, message: 'This account is unavailable.' });
@@ -451,8 +454,8 @@ export const getCurrentUser = async (req: Request, res: Response) => {
       user: {
         ...formatAuthUser(user),
         status: user.status,
-        documentStatus: user.document_status || null,
-        rejectionReason: user.rejection_reason || null,
+        documentStatus: latestDoc?.document_status || null,
+        rejectionReason: latestDoc?.rejection_reason || null,
       },
     });
   } catch (error) {

@@ -177,9 +177,8 @@ export async function ensureAuthSchema(): Promise<void> {
   const columnNames = new Set(cols.map((c) => c.COLUMN_NAME));
 
   if (!columnNames.has('google_id')) {
-    await pool.query(
-      'ALTER TABLE users ADD COLUMN google_id VARCHAR(255) DEFAULT NULL, ADD UNIQUE INDEX uq_users_google_id (google_id)'
-    );
+    await pool.query('ALTER TABLE users ADD COLUMN google_id VARCHAR(255) DEFAULT NULL');
+    await pool.query('ALTER TABLE users ADD UNIQUE INDEX uq_users_google_id (google_id)');
   }
 
   if (!columnNames.has('auth_provider')) {

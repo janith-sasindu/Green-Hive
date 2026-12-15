@@ -188,23 +188,18 @@ function createInMemoryDbMock() {
       return [{ affectedRows: user ? 1 : 0 }, []];
     }
 
-    if (normalized.includes('FROM users u LEFT JOIN identity_documents')) {
+    if (normalized.includes('FROM users WHERE id = ?')) {
       const [userId] = params;
-      const user = state.users.find((u) => u.id === userId);
-      if (!user) return [[], []];
+      return [state.users.filter((u) => u.id === userId), []];
+    }
+
+    if (normalized.includes('FROM identity_documents WHERE user_id = ?')) {
+      const [userId] = params;
       const docs = state.identityDocuments
         .filter((d) => d.user_id === userId)
-        .sort((a, b) => b.id - a.id);
-      return [
-        [
-          {
-            ...user,
-            document_status: docs[0]?.status ?? null,
-            rejection_reason: docs[0]?.rejection_reason ?? null,
-          },
-        ],
-        [],
-      ];
+        .sort((a, b) => b.id - a.id)
+        .map((d) => ({ document_status: d.status, rejection_reason: d.rejection_reason }));
+      return [docs, []];
     }
 
     if (normalized.startsWith('UPDATE password_resets SET used = 1 WHERE email = ?')) {
