@@ -12,6 +12,7 @@
     "test:active-job": "ts-node src/scripts/test-active-jobs-api.ts",
     "test:profile": "ts-node src/scripts/test-profile-api.ts",
     "db:seller": "ts-node src/scripts/setup-seller-db.ts",
+    "db:schema": "ts-node src/scripts/setup-schema-db.ts",
     "test:seller": "ts-node src/scripts/test-seller-api.ts",
     "db:farmer": "ts-node src/scripts/setup-farmer-db.ts",
     "db:profile": "ts-node src/scripts/setup-profile-db.ts",

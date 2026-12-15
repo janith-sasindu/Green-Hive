@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(150) NOT NULL,
   email VARCHAR(150) NOT NULL UNIQUE,
   phone VARCHAR(20) DEFAULT NULL,
-  password VARCHAR(255) DEFAULT NULL,
+  password_hash VARCHAR(255) DEFAULT NULL,
   role ENUM('farmer', 'seller', 'transporter', 'admin') NOT NULL DEFAULT 'farmer',
   location VARCHAR(150) DEFAULT NULL,
   verified TINYINT(1) DEFAULT 0,
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS fulfillment_requests (
   status ENUM('PENDING', 'ACCEPTED', 'REJECTED') DEFAULT 'PENDING',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  INDEX idx_req_farmer (requirement_id, farmer_id),
+  UNIQUE KEY uq_fulfillment_requirement_farmer (requirement_id, farmer_id),
   CONSTRAINT fk_fulfillment_req FOREIGN KEY (requirement_id) REFERENCES requirement_ads(id) ON DELETE CASCADE,
   CONSTRAINT fk_fulfillment_farmer FOREIGN KEY (farmer_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

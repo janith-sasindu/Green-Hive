@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -25,7 +26,6 @@ import {
   MOCK_TRANSPORTER_PROFILE,
   MOCK_ACTIVE_JOB,
   MOCK_SUPPORT_TICKETS,
-  SAMPLE_SUPPORT_PHOTO_URI,
   TransporterProfile,
   SupportTicketItem,
   TRANSPORTER_API_ENDPOINTS,
@@ -250,11 +250,6 @@ export const TransporterHelpSupportScreen: React.FC<
     }
   };
 
-  // Sample screenshot / photo for testing from shared mock data
-  const handleUseSamplePhoto = () => {
-    setShowPhotoSourceModal(false);
-    setAttachedPhotoUri(SAMPLE_SUPPORT_PHOTO_URI);
-  };
 
   const handleRemovePhoto = () => {
     setAttachedPhotoUri(null);
@@ -345,7 +340,6 @@ export const TransporterHelpSupportScreen: React.FC<
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* ================= 1. TOP HEADER ================= */}
@@ -840,11 +834,11 @@ export const TransporterHelpSupportScreen: React.FC<
                 <View className="flex-row items-center">
                   <Ionicons name="person-circle-outline" size={18} color="#FF8C00" />
                   <Text className="text-xs font-bold text-gray-900 dark:text-white ml-1.5">
-                    {profile.name || HELP_SUPPORT_CONTACT.fallbackName}
+                    {profile.name}
                   </Text>
                 </View>
                 <Text className="text-xs text-gray-600 dark:text-slate-300">
-                  {profile.phone || HELP_SUPPORT_CONTACT.fallbackPhone}
+                  {profile.phone}
                 </Text>
               </View>
             </View>
@@ -1033,29 +1027,7 @@ export const TransporterHelpSupportScreen: React.FC<
               />
             </TouchableOpacity>
 
-            {/* Option 3: Sample Receipt/Issue Photo */}
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleUseSamplePhoto}
-              className="flex-row items-center p-3.5 mb-3 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40"
-            >
-              <View className="h-10 w-10 rounded-xl bg-[#16A34A] items-center justify-center mr-3.5">
-                <Ionicons name={HELP_SUPPORT_MODAL.optionSample.icon} size={20} color="#FFFFFF" />
-              </View>
-              <View className="flex-1">
-                <Text className="text-sm font-bold text-gray-900 dark:text-white">
-                  {HELP_SUPPORT_MODAL.optionSample.title}
-                </Text>
-                <Text className="text-xs text-gray-500 dark:text-slate-400">
-                  {HELP_SUPPORT_MODAL.optionSample.description}
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={colors.iconMuted}
-              />
-            </TouchableOpacity>
+
 
             {/* Cancel Button */}
             <TouchableOpacity

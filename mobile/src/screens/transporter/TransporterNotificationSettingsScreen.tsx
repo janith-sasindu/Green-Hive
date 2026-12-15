@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -122,12 +123,7 @@ export const TransporterNotificationSettingsScreen: React.FC<TransporterNotifica
   };
 
   const handleToggle = (key: keyof TransporterNotificationSettings, value: boolean) => {
-    setSettings((prev) => {
-      const next = { ...prev, [key]: value };
-      // Keep shared mock updated for fallback
-      MOCK_TRANSPORTER_NOTIFICATION_SETTINGS[key] = value;
-      return next;
-    });
+    setSettings(prev => ({ ...prev, [key]: value }));
   };
 
   const handleSavePreferences = async () => {
@@ -142,7 +138,7 @@ export const TransporterNotificationSettingsScreen: React.FC<TransporterNotifica
 
       if (json.success) {
         // Persist to shared mock data for offline fallback
-        Object.assign(MOCK_TRANSPORTER_NOTIFICATION_SETTINGS, settings);
+
 
         showAlert(
           NOTIFICATION_SETTINGS_ALERTS.saveSuccess.title,
@@ -178,7 +174,6 @@ export const TransporterNotificationSettingsScreen: React.FC<TransporterNotifica
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* Header */}

@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -24,7 +25,6 @@ import { useTransporterTheme } from "../../context/TransporterThemeContext";
 import {
   MOCK_ACTIVE_JOB,
   MOCK_TRANSPORTER_PROFILE,
-  SAMPLE_DELIVERY_PROOF_PHOTO_URI,
   ActiveTransportJob,
   TransporterProfile,
   TRANSPORTER_API_ENDPOINTS,
@@ -316,11 +316,6 @@ export const TransporterConfirmDeliveryScreen: React.FC<
       }
     };
 
-    // Sample photo for quick simulator/demo testing from shared mock data
-    const handleUseSampleProof = () => {
-      setShowSourceModal(false);
-      setProofPhotoUri(SAMPLE_DELIVERY_PROOF_PHOTO_URI);
-    };
 
     const handleRemovePhoto = () => {
       setProofPhotoUri(null);
@@ -367,14 +362,14 @@ export const TransporterConfirmDeliveryScreen: React.FC<
         };
 
         // Update global mock for local navigation persistence
-        Object.assign(MOCK_ACTIVE_JOB, updatedJob);
+
         setCurrentJob(updatedJob);
 
         showAlert(
           CONFIRM_DELIVERY_ALERTS.success.title,
           CONFIRM_DELIVERY_ALERTS.success.message(
-            currentJob.dropoff || CONFIRM_DELIVERY_BANNER.fallbackDropoffLocation,
-            currentJob.price || CONFIRM_DELIVERY_CARGO.fallbackPrice
+            currentJob.dropoff,
+            currentJob.price
           ),
           {
             type: "success",
@@ -405,11 +400,19 @@ export const TransporterConfirmDeliveryScreen: React.FC<
       }
     };
 
+    if (!currentJob.id) {
+      return (
+        <View className="flex-1 items-center justify-center gap-4">
+          <Text>No transport job selected.</Text>
+          <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
+        </View>
+      );
+    }
+
     return (
       <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
         <StatusBar
           barStyle={isDark ? "light-content" : "dark-content"}
-          backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
         />
 
         {/* ================= 1. HEADER ================= */}
@@ -512,7 +515,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                   </Text>
                 </View>
                 <Text className="text-[12.5px] sm:text-[13px] font-medium text-[#2563EB] dark:text-blue-300 mt-1 pl-6">
-                  {currentJob.dropoff || CONFIRM_DELIVERY_BANNER.fallbackDropoffLocation}
+                  {currentJob.dropoff}
                 </Text>
               </View>
 
@@ -536,7 +539,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                       {CONFIRM_DELIVERY_CARGO.productLabel}
                     </Text>
                     <Text className="text-[14.5px] sm:text-[15px] font-bold text-[#1E293B] dark:text-white">
-                      {currentJob.cropName || CONFIRM_DELIVERY_CARGO.fallbackProduct}
+                      {currentJob.cropName}
                     </Text>
                   </View>
 
@@ -546,7 +549,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                       {CONFIRM_DELIVERY_CARGO.quantityLabel}
                     </Text>
                     <Text className="text-[14.5px] sm:text-[15px] font-bold text-[#1E293B] dark:text-white">
-                      {currentJob.weight || CONFIRM_DELIVERY_CARGO.fallbackQuantity}
+                      {currentJob.weight}
                     </Text>
                   </View>
                 </View>
@@ -560,7 +563,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                     </Text>
                   </View>
                   <Text className="text-xs sm:text-sm font-bold text-[#16A34A] dark:text-emerald-300">
-                    {currentJob.price || CONFIRM_DELIVERY_CARGO.fallbackPrice}
+                    {currentJob.price}
                   </Text>
                 </View>
               </View>
@@ -939,29 +942,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                 />
               </TouchableOpacity>
 
-              {/* Option 3: Sample Proof Photo */}
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={handleUseSampleProof}
-                className="flex-row items-center p-3.5 mb-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40"
-              >
-                <View className="h-10 w-10 rounded-xl bg-[#FF8C00] items-center justify-center mr-3.5">
-                  <Ionicons name={CONFIRM_DELIVERY_MODAL.optionSample.icon} size={20} color="#FFFFFF" />
-                </View>
-                <View className="flex-1">
-                  <Text className="text-sm font-bold text-gray-900 dark:text-white">
-                    {CONFIRM_DELIVERY_MODAL.optionSample.title}
-                  </Text>
-                  <Text className="text-xs text-gray-500 dark:text-slate-400">
-                    {CONFIRM_DELIVERY_MODAL.optionSample.description}
-                  </Text>
-                </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={colors.iconMuted}
-                />
-              </TouchableOpacity>
+
 
               {/* Cancel Button */}
               <TouchableOpacity

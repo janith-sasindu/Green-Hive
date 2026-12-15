@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch, setSession } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -22,6 +23,7 @@ import {
   MOCK_TRANSPORTER_STATS,
   MOCK_ACTIVE_JOB,
   MOCK_AVAILABLE_JOBS,
+  EMPTY_AVAILABLE_JOB,
   MOCK_MY_OFFERS,
   MOCK_PAYMENT_SUMMARY,
   MOCK_NOTIFICATIONS,
@@ -106,7 +108,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
         if (json.success && json.data) {
           if (json.data.profile) setProfile(json.data.profile);
           if (json.data.stats) setStats(json.data.stats);
-          if (json.data.activeJob) setActiveJob(json.data.activeJob);
+          setActiveJob(json.data.activeJob ?? MOCK_ACTIVE_JOB);
           if (json.data.availableJobs) setAvailableJobsList(json.data.availableJobs);
           if (json.data.paymentSummary) setPaymentSummary(json.data.paymentSummary);
         }
@@ -230,7 +232,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
   };
 
   const handleMakeOffer = (jobId: string, cropInfo: string) => {
-    const defaultJob = MOCK_AVAILABLE_JOBS[0];
+    const defaultJob = EMPTY_AVAILABLE_JOB;
     const targetJob = availableJobsList.find((j) => j.id === jobId) || {
       ...defaultJob,
       id: jobId,
@@ -271,7 +273,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
     }
   };
 
-  const defaultAvailableFallback = MOCK_AVAILABLE_JOBS[0];
+  const defaultAvailableFallback = EMPTY_AVAILABLE_JOB;
 
   const getJobIdDisplay = (id?: string) => {
     if (!id) return `JOB ${defaultAvailableFallback.id}`;
@@ -330,6 +332,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
         style: "destructive",
         onPress: () => {
           setShowProfileModal(false);
+          setSession(null, null);
           let rootNav = navigation;
           while (rootNav?.getParent && rootNav.getParent()) {
             rootNav = rootNav.getParent();
@@ -397,7 +400,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
 
   return (
     <View className="flex-1 bg-[#F4F7F5] dark:bg-slate-900">
-      <StatusBar barStyle={colors.statusBar} backgroundColor={colors.statusBg} />
+      <StatusBar barStyle={colors.statusBar} />
 
       {/* Top SafeArea Header */}
       <SafeAreaView edges={["top"]} className="bg-[#F4F7F5] dark:bg-slate-900">
@@ -955,7 +958,8 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
             </View>
           </View>
 
-          {/* ================= 4. ACTIVE JOB SECTION ================= */}
+          {activeJob.id ? (
+
           <View className="mt-4 px-4 sm:px-5">
             <View className="flex-row items-center justify-between mb-2 sm:mb-2.5">
               <Text className="text-[11.5px] sm:text-[12px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-slate-400">
@@ -1080,6 +1084,8 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               </View>
             </View>
           </View>
+
+          ) : <Text className="mx-4 mt-4 text-gray-500">No active transport job.</Text>}
 
           {/* ================= 5. AVAILABLE JOBS SECTION ================= */}
           <View className="mt-4 sm:mt-5 px-4 sm:px-5">

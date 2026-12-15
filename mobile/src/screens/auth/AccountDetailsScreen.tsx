@@ -14,9 +14,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import * as DocumentPicker from "expo-document-picker";
-import { registerMockUser, setActiveUser } from "../../data/mockAuth";
-import { registerFarmerApi } from "../../api/farmerApi";
+import * as ImagePicker from "expo-image-picker";
+import { apiClient } from "../../api/client";
+import { isAxiosError } from "axios";
+
+const vehicleTypes = ["Pickup Truck", "Small Lorry", "Large Lorry", "Refrigerated Truck", "Three-Wheeler"];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
@@ -41,41 +43,37 @@ const AccountDetailsScreen = ({
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState("");
     const [document, setDocument] =
-        useState<DocumentPicker.DocumentPickerAsset | null>(null);
+        useState<ImagePicker.ImagePickerAsset | null>(null);
+    const [vehicleType, setVehicleType] = useState("");
+    const [vehiclePlate, setVehiclePlate] = useState("");
+    const isTransporter = role.toLowerCase().includes("transporter");
     const [uploading, setUploading] = useState(false);
 
-    const handleUploadDocument = async () => {
+    const pickPhoto = async (camera: boolean) => {
         try {
-            const result = await DocumentPicker.getDocumentAsync({
-                type: [
-                    "image/jpeg",
-                    "image/png",
-                    "application/pdf",
-                ],
-                copyToCacheDirectory: true,
-                multiple: false,
-            });
-
-            if (result.canceled) return;
-
-            const selectedFile = result.assets[0];
-
-            if (selectedFile.size != null && selectedFile.size > MAX_FILE_SIZE) {
-                Alert.alert(
-                    "File too large",
-                    "Please select a JPG, PNG, or PDF file up to 10 MB."
-                );
+            if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
+                Alert.alert("Camera access required", "Allow camera access or choose a photo from your library.");
                 return;
             }
-
-            setDocument(selectedFile);
+            const options = { base64: true, quality: 0.85, mediaTypes: ["images"] as ImagePicker.MediaType[] };
+            const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+            if (result.canceled) return;
+            const photo = result.assets[0];
+            if (!photo.base64 || photo.base64.length > Math.ceil(MAX_FILE_SIZE / 3) * 4) {
+                Alert.alert("Photo unavailable", "Choose a JPG or PNG photo up to 10 MB.");
+                return;
+            }
+            setDocument(photo);
         } catch {
-            Alert.alert(
-                "Upload error",
-                "Unable to select your document. Please try again."
-            );
+            Alert.alert("Upload error", "Unable to select your photo. Please try again.");
         }
     };
+
+    const handleUploadDocument = () => Alert.alert("National ID photo", "Choose a photo source.", [
+        { text: "Camera", onPress: () => void pickPhoto(true) },
+        { text: "Photo library", onPress: () => void pickPhoto(false) },
+        { text: "Cancel", style: "cancel" },
+    ]);
 
     const handleContinue = async () => {
         setError("");
@@ -119,96 +117,25 @@ const AccountDetailsScreen = ({
             return;
         }
 
+        if (isTransporter && (!vehicleType || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))) {
+            setError("Choose a vehicle type and enter a valid vehicle number.");
+            return;
+        }
+
         setUploading(true);
-
         try {
-            // Determine role-based home screen destination
-            const roleKey = role.toLowerCase();
-            let destination = "FarmerHome";
-            if (roleKey.includes("seller")) {
-                destination = "SellerHome";
-            } else if (roleKey.includes("transporter")) {
-                destination = "TransporterHome";
-            }
-
-            let registeredUser: any = null;
-
-            // 1. If role is Farmer, persist directly into MySQL database via backend API
-            if (roleKey.includes("farmer")) {
-                try {
-                    const apiResponse = await registerFarmerApi({
-                        fullName: fullName.trim(),
-                        email: email.trim(),
-                        phone: phone.trim(),
-                        password,
-                        location: "Nuwara Eliya",
-                    });
-
-                    if (apiResponse.success && apiResponse.user) {
-                        registeredUser = apiResponse.user;
-                        setActiveUser(registeredUser);
-                    }
-                } catch (apiErr: any) {
-                    console.error("Database registration error:", apiErr);
-                    if (apiErr?.response?.status === 409) {
-                        Alert.alert("Account Exists", "An account with this email address already exists in the database.");
-                        return;
-                    }
-
-                    const errorDetail = apiErr?.response?.data?.message || apiErr?.message || "Server unreachable";
-                    Alert.alert(
-                        "Database Connection Notice",
-                        `Could not connect to the backend database:\n${errorDetail}\n\nPlease ensure your backend server is running with 'npm run dev' in the backend directory.`,
-                        [
-                            {
-                                text: "Cancel",
-                                style: "cancel",
-                            },
-                            {
-                                text: "Test Offline",
-                                onPress: () => {
-                                    const offlineUser = registerMockUser({
-                                        fullName: fullName.trim(),
-                                        email: email.trim(),
-                                        phone: phone.trim(),
-                                        password,
-                                        role,
-                                    });
-                                    navigation.navigate(destination, { user: offlineUser, userName: fullName.trim() });
-                                },
-                            },
-                        ]
-                    );
-                    return;
-                }
-            }
-
-            // 2. Also register in local mockAuth storage so they can sign in later locally
-            const newUser = registerMockUser({
-                fullName: fullName.trim(),
-                email: email.trim(),
-                phone: phone.trim(),
-                password,
-                role,
-            });
-
-            const finalUser = registeredUser || newUser;
-
-            Alert.alert(
-                "Account Created Successfully!",
-                `Welcome to Green-Hive! Your registration as a ${role} has been saved to the database.`,
-                [
-                    {
-                        text: "Get Started",
-                        onPress: () => navigation.navigate(destination, { user: finalUser, userName: fullName.trim() }),
-                    },
-                ]
-            );
-        } catch {
-            Alert.alert(
-                "Registration failed",
-                "Unable to create your account. Please try again."
-            );
+            const roleKey = isTransporter ? "transporter" : role.toLowerCase().includes("seller") ? "seller" : "farmer";
+            const format = document.base64?.startsWith("iVBOR") ? "png" : "jpeg";
+            await apiClient.post("/auth/register", {
+                fullName: fullName.trim(), email: email.trim(), phone: phone.trim(), password,
+                role: roleKey, vehicleType, vehiclePlate,
+                document: 'data:image/' + format + ';base64,' + document.base64,
+            }, { timeout: 60000 });
+            Alert.alert("Account created", "You can now sign in.", [
+                { text: "Sign in", onPress: () => navigation.navigate("Login") },
+            ]);
+        } catch (err) {
+            setError(isAxiosError(err) ? err.response?.data?.message || "Unable to reach the server. Please try again." : "Unable to create your account.");
         } finally {
             setUploading(false);
         }
@@ -216,7 +143,7 @@ const AccountDetailsScreen = ({
 
     return (
         <View className="flex-1 bg-[#176B2C]">
-            <StatusBar barStyle="light-content" backgroundColor="#176B2C" />
+            <StatusBar barStyle="light-content" />
 
             {/* Top SafeArea ensures status bar / notch area is solid green */}
             <SafeAreaView edges={["top"]} className="bg-[#176B2C]" />
@@ -376,6 +303,25 @@ const AccountDetailsScreen = ({
                                     </Text>
                                 </View>
 
+                                {isTransporter && (
+                                    <View className="mb-4">
+                                        <Text className="mb-2 font-bold">Vehicle type</Text>
+                                        <View className="flex-row flex-wrap gap-2">
+                                            {vehicleTypes.map(type => (
+                                                <TouchableOpacity key={type} onPress={() => setVehicleType(type)}
+                                                    accessibilityRole="radio" accessibilityState={{ selected: vehicleType === type }}
+                                                    className={vehicleType === type ? "rounded-lg bg-green-200 p-2" : "rounded-lg bg-gray-100 p-2"}>
+                                                    <Text>{type}</Text>
+                                                </TouchableOpacity>
+                                            ))}
+                                        </View>
+                                        <Text className="mt-3 mb-2 font-bold">Vehicle number</Text>
+                                        <TextInput value={vehiclePlate} onChangeText={setVehiclePlate}
+                                            autoCapitalize="characters" maxLength={20} placeholder="WP AB-1234"
+                                            className="rounded-lg border border-gray-300 p-3" />
+                                    </View>
+                                )}
+
                                 {/* Upload National ID Card Label */}
                                 <Text className="mb-2 text-[13px] font-semibold text-[#344054]">
                                     Upload National ID Card
@@ -407,12 +353,12 @@ const AccountDetailsScreen = ({
                                                 className="mb-1 max-w-full text-center text-[12px] font-semibold text-[#334155]"
                                                 numberOfLines={2}
                                             >
-                                                {document.name}
+                                                {document.fileName || "National ID photo"}
                                             </Text>
 
                                             <Text className="mb-2 text-[10px] text-[#8A96A5]">
-                                                {document.size != null
-                                                    ? `${(document.size / (1024 * 1024)).toFixed(2)} MB`
+                                                {document.fileSize != null
+                                                    ? `${(document.fileSize / (1024 * 1024)).toFixed(2)} MB`
                                                     : "File selected"}
                                             </Text>
 
@@ -446,7 +392,7 @@ const AccountDetailsScreen = ({
                                             </Text>
 
                                             <Text className="text-center text-[10px] text-[#94A3B8]">
-                                                JPG, PNG or PDF up to 10 MB
+                                                JPG or PNG up to 10 MB
                                             </Text>
                                         </>
                                     )}

@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -27,6 +28,7 @@ import { useTransporterTheme } from "../../context/TransporterThemeContext";
 import {
   MOCK_TRANSPORTER_PROFILE,
   MOCK_AVAILABLE_JOBS,
+  EMPTY_AVAILABLE_JOB,
   MOCK_MY_OFFERS,
   DEFAULT_OFFER_NOTE,
   AvailableTransportJob,
@@ -77,7 +79,7 @@ export const TransporterSubmitOfferScreen: React.FC<
 
     // Selected job from route params, prop, or fallback
     const job: AvailableTransportJob =
-      route?.params?.job || propJob || MOCK_AVAILABLE_JOBS[0];
+      route?.params?.job || propJob || EMPTY_AVAILABLE_JOB;
 
     // State
     const [profile, setProfile] = useState<TransporterProfile>(MOCK_TRANSPORTER_PROFILE);
@@ -176,7 +178,7 @@ export const TransporterSubmitOfferScreen: React.FC<
       };
     }, []);
 
-    const defaultFallbackJob = MOCK_AVAILABLE_JOBS[0];
+    const defaultFallbackJob = EMPTY_AVAILABLE_JOB;
 
     // Helper formatting functions
     const getJobIdDisplay = (id?: string) => {
@@ -314,29 +316,6 @@ export const TransporterSubmitOfferScreen: React.FC<
             offerId: json.data?.offerId,
           };
 
-          const newOffer: TransportOffer = {
-            id: job.id.startsWith("Job") ? job.id : `Job ${job.id}`,
-            title: "Transportation Offer",
-            cropName: job.cropName,
-            weight: job.weight,
-            route: `${job.pickup?.split(",")[0] || "Origin"} → ${job.dropoff?.split(",")[0] || "Destination"}`,
-            quotePrice: trimmedCost.startsWith("Rs.") ? trimmedCost : `Rs. ${trimmedCost}`,
-            estimatedDelivery: estDelivery,
-            notes: noteText || DEFAULT_OFFER_NOTE,
-            submittedDate: new Date().toISOString().split("T")[0],
-            status: "Submitted",
-            sellerName: job.sellerName,
-            pickupLocation: job.pickup,
-            dropoffLocation: job.dropoff,
-          };
-
-          const existingIdx = MOCK_MY_OFFERS.findIndex((o) => o.id === newOffer.id);
-          if (existingIdx >= 0) {
-            MOCK_MY_OFFERS[existingIdx] = newOffer;
-          } else {
-            MOCK_MY_OFFERS.unshift(newOffer);
-          }
-
           if (onSubmitSuccess) {
             onSubmitSuccess(offerData);
           }
@@ -412,6 +391,15 @@ export const TransporterSubmitOfferScreen: React.FC<
       );
     }
 
+    if (!job.id) {
+      return (
+        <View className="flex-1 items-center justify-center gap-4">
+          <Text>No transport job selected.</Text>
+          <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
+        </View>
+      );
+    }
+
     return (
       <KeyboardAvoidingView
         className="flex-1 bg-[#F5F8F6] dark:bg-slate-900"
@@ -420,7 +408,6 @@ export const TransporterSubmitOfferScreen: React.FC<
       >
         <StatusBar
           barStyle={isDark ? "light-content" : "dark-content"}
-          backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
         />
 
         {/* ================= TOP HEADER ================= */}

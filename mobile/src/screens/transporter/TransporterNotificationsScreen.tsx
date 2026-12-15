@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -241,7 +242,6 @@ export const TransporterNotificationsScreen = ({
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F5F8F6"}
       />
 
       {/* ================= TOP HEADER ================= */}

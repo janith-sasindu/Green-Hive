@@ -81,7 +81,7 @@ export const NotificationsScreen = () => {
                 </TouchableOpacity>
               )}
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => <NotificationCard notification={item} onPress={() => openNotification(item)} />}
         ListEmptyComponent={

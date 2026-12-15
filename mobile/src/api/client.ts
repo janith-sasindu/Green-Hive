@@ -21,15 +21,34 @@ const getBaseUrl = (): string => {
     const hostUri = Constants.expoConfig?.hostUri;
     if (hostUri) {
       const hostIp = hostUri.split(':')[0];
+      if (Platform.OS === 'android' && ['localhost', '127.0.0.1'].includes(hostIp)) {
+        return 'http://10.0.2.2:5000/api';
+      }
       return `http://${hostIp}:5000/api`;
     }
   }
 
   // Default for Web / Local browser
-  return 'http://localhost:5000/api';
+  return Platform.OS === 'android' ? 'http://10.0.2.2:5000/api' : 'http://localhost:5000/api';
 };
 
-const resolvedBaseUrl = getBaseUrl();
+export const resolvedBaseUrl = getBaseUrl();
+type SessionUser = import('../types/auth').User & { location?: string; avatarLetter?: string };
+let sessionUser: SessionUser | null = null;
+let sessionToken: string | null = null;
+
+export const setSession = (user: SessionUser | null, token: string | null) => {
+  sessionUser = user;
+  sessionToken = token;
+};
+export const getActiveUser = () => sessionUser;
+
+export function authenticatedFetch(input: string, init?: RequestInit) {
+  const headers = new Headers(init?.headers);
+  if (sessionToken) headers.set('Authorization', 'Bearer ' + sessionToken);
+  return fetch(input, { ...init, headers });
+}
+
 console.log('🌐 Mobile API Base URL:', resolvedBaseUrl);
 
 // API Base Client Configuration
@@ -43,7 +62,7 @@ export const apiClient = axios.create({
 
 // Interceptor to attach Authorization Bearer JWT token
 apiClient.interceptors.request.use((config) => {
-  const token = ''; // Retrieve token from SecureStore or AsyncStorage
+  const token = sessionToken;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

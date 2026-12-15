@@ -14,13 +14,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { verifyMockLogin } from "../../data/mockAuth";
+import { apiClient, setSession } from "../../api/client";
+import { isAxiosError } from "axios";
 
 interface LoginScreenProps {
     navigation: any;
 }
 
-type DemoRole = "Farmer" | "Seller" | "Transporter";
 
 const LoginScreen = ({ navigation }: LoginScreenProps) => {
     const { height: screenHeight, width: screenWidth } = useWindowDimensions();
@@ -36,7 +36,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
         if (!email.trim() || !password) {
             Alert.alert(
                 "Missing information",
-                "Please enter your username/email and password."
+                "Please enter your email and password."
             );
             return;
         }
@@ -44,28 +44,15 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
         setLoading(true);
 
         try {
-            const result = verifyMockLogin(email, password);
-
-            if (result.success && result.data) {
-                const userRole = (result.data.user.role || "").toUpperCase();
-                if (userRole === "SELLER") {
-                    navigation.navigate("SellerHome");
-                } else if (userRole === "TRANSPORTER") {
-                    navigation.navigate("TransporterHome");
-                } else {
-                    navigation.navigate("FarmerHome", { user: result.data.user, userName: result.data.user.name });
-                }
-            } else {
-                Alert.alert(
-                    "Login failed",
-                    result.error || "Invalid username or password."
-                );
-            }
-        } catch {
-            Alert.alert(
-                "Login failed",
-                "Unable to sign in. Please try again."
-            );
+            const { data } = await apiClient.post("/auth/login", { email: email.trim(), password });
+            setSession(data.user, data.token);
+            const destination = data.user.role === "SELLER" ? "SellerHome"
+                : data.user.role === "TRANSPORTER" ? "TransporterHome" : "FarmerHome";
+            navigation.reset({ index: 0, routes: [{ name: destination }] });
+        } catch (err) {
+            Alert.alert("Login failed", isAxiosError(err)
+                ? err.response?.data?.message || "Unable to reach the server. Please try again."
+                : "Unable to sign in. Please try again.");
         } finally {
             setLoading(false);
         }
@@ -84,20 +71,9 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
         );
     };
 
-    // Quick demo access
-    const handleDemoAccess = (role: DemoRole) => {
-        const demoRoutes: Record<DemoRole, string> = {
-            Farmer: "FarmerHome",
-            Seller: "SellerHome",
-            Transporter: "TransporterHome",
-        };
-
-        navigation.navigate(demoRoutes[role]);
-    };
-
     return (
         <View className="flex-1 bg-[#176B2C]">
-            <StatusBar barStyle="light-content" backgroundColor="#176B2C" />
+            <StatusBar barStyle="light-content" />
 
             {/* Top SafeArea ensures notch / status bar area matches header */}
             <SafeAreaView edges={["top"]} className="bg-[#176B2C]" />
@@ -196,7 +172,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                             >
                                 {/* Email label */}
                                 <Text className="mb-1.5 text-[15px] font-bold text-[#344054]">
-                                    Username / Email
+                                    Email
                                 </Text>
 
                                 {/* Email input */}
@@ -336,77 +312,6 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                     </Text>
                                 </TouchableOpacity>
                             </View>
-                        </View>
-
-                        {/* ================= QUICK DEMO ACCESS ================= */}
-                        <View
-                            className="mt-4 px-4 w-full self-center"
-                            style={{ maxWidth: 440 }}
-                        >
-                            <Text className="mb-2 text-center text-[14px] font-extrabold tracking-[0.5px] text-[#98A2B3]">
-                                QUICK DEMO ACCESS
-                            </Text>
-
-                            <View className="flex-row gap-2">
-                                {/* Farmer */}
-                                <TouchableOpacity
-                                    onPress={() => handleDemoAccess("Farmer")}
-                                    activeOpacity={0.7}
-                                    className={`flex-1 items-center justify-center rounded-[11px] border border-[#C7E8CB] bg-[#EAF6EB] ${
-                                        isSmallDevice ? "h-[54px]" : "h-[64px]"
-                                    }`}
-                                >
-                                    <Text className="mb-0.5 text-[18px]">🌾</Text>
-                                    <Text
-                                        className="text-[13px] font-bold text-[#237D32]"
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                    >
-                                        Farmer
-                                    </Text>
-                                </TouchableOpacity>
-
-                                {/* Seller */}
-                                <TouchableOpacity
-                                    onPress={() => handleDemoAccess("Seller")}
-                                    activeOpacity={0.7}
-                                    className={`flex-1 items-center justify-center rounded-[11px] border border-[#BFDBFE] bg-[#EFF6FF] ${
-                                        isSmallDevice ? "h-[54px]" : "h-[64px]"
-                                    }`}
-                                >
-                                    <Text className="mb-0.5 text-[18px]">🏪</Text>
-                                    <Text
-                                        className="text-[13px] font-bold text-[#2563EB]"
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                    >
-                                        Seller
-                                    </Text>
-                                </TouchableOpacity>
-
-                                {/* Transporter */}
-                                <TouchableOpacity
-                                    onPress={() => handleDemoAccess("Transporter")}
-                                    activeOpacity={0.7}
-                                    className={`flex-1 items-center justify-center rounded-[11px] border border-[#FDE68A] bg-[#FFFBEB] ${
-                                        isSmallDevice ? "h-[54px]" : "h-[64px]"
-                                    }`}
-                                >
-                                    <Text className="mb-0.5 text-[18px]">🚚</Text>
-                                    <Text
-                                        className="text-[13px] font-bold text-[#D97706]"
-                                        numberOfLines={1}
-                                        adjustsFontSizeToFit
-                                    >
-                                        Transporter
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
-
-                            {/* Demo information */}
-                            <Text className="mt-2 text-center text-[13px] text-[#98A2B3]">
-                                No signup needed — tap to explore
-                            </Text>
                         </View>
 
                         {/* ================= SIGN UP ================= */}

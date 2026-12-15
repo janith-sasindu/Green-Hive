@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -22,6 +23,7 @@ import { useTransporterTheme } from "../../context/TransporterThemeContext";
 import {
   MOCK_TRANSPORTER_PROFILE,
   MOCK_AVAILABLE_JOBS,
+  EMPTY_AVAILABLE_JOB,
   MOCK_NOTIFICATIONS,
   AvailableTransportJob,
   TransporterProfile,
@@ -143,7 +145,7 @@ export const TransporterAvailableJobsScreen = ({
     handleSubmitOffer(job);
   };
 
-  const defaultFallbackJob = MOCK_AVAILABLE_JOBS[0];
+  const defaultFallbackJob = EMPTY_AVAILABLE_JOB;
 
   const getJobIdDisplay = (id?: string) => {
     if (!id) return `JOB ${defaultFallbackJob.id}`;
@@ -250,7 +252,7 @@ export const TransporterAvailableJobsScreen = ({
 
   return (
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
-      <StatusBar barStyle={colors.statusBar} backgroundColor={colors.statusBg} />
+      <StatusBar barStyle={colors.statusBar} />
 
       {/* ================= TOP HEADER ================= */}
       <SafeAreaView edges={["top"]} className="bg-[#F5F8F6] dark:bg-slate-900">

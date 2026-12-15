@@ -19,31 +19,7 @@ async function setupNotificationSettingsDb() {
     `);
     console.log('✅ transporter_notification_settings table created successfully.');
 
-    console.log('--- Step 2: Seeding default notification settings for Transporter 7 ---');
-    await pool.query(`
-      INSERT INTO transporter_notification_settings (
-        transporter_id,
-        new_jobs_push,
-        current_job_updates_push,
-        offer_status_push,
-        payment_push,
-        sound_and_vibration
-      ) VALUES (7, 1, 1, 1, 1, 1)
-      ON DUPLICATE KEY UPDATE
-        new_jobs_push = VALUES(new_jobs_push),
-        current_job_updates_push = VALUES(current_job_updates_push),
-        offer_status_push = VALUES(offer_status_push),
-        payment_push = VALUES(payment_push),
-        sound_and_vibration = VALUES(sound_and_vibration);
-    `);
-    console.log('✅ Default settings seeded for Transporter 7.');
-
-    const [rows]: any = await pool.query(
-      'SELECT * FROM transporter_notification_settings WHERE transporter_id = 7'
-    );
-    console.log('Current settings in DB for Transporter 7:', rows[0]);
-
-    process.exit(0);
+    await pool.end();
   } catch (err) {
     console.error('❌ Failed to setup notification settings database:', err);
     process.exit(1);

@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -191,14 +192,6 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
               )
             );
 
-            // Sync fallback mock data
-            const mockIdx = MOCK_MY_OFFERS.findIndex(
-              (o) => o.id === targetOffer.id
-            );
-            if (mockIdx !== -1) {
-              MOCK_MY_OFFERS.splice(mockIdx, 1);
-            }
-
             setAlertConfig({
               visible: true,
               title: MY_OFFERS_MESSAGES.withdrawSuccess.title,
@@ -263,7 +256,6 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
     <View className="flex-1 bg-[#F4F7F5] dark:bg-slate-900">
       <StatusBar
         barStyle={colors.statusBar}
-        backgroundColor={colors.statusBg}
       />
 
       {/* ================= TOP SAFEAREA HEADER ================= */}

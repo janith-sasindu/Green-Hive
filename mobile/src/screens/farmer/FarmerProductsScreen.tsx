@@ -1,9 +1,9 @@
-﻿import React from "react";
+import React from "react";
 import { View, Text, ScrollView, Image, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 interface ProductItem {
-  id: string; name: string; quantity: string; unitPrice: string; status: string; image: any;
+  id: string; name: string; quantity: string; unitPrice: string; status: string; image?: { uri: string };
 }
 
 interface FarmerProductsScreenProps {
@@ -48,7 +48,7 @@ export const FarmerProductsScreen = ({ products, onOpenAddModal, onBackToHome, i
           {products.map((item) => (
             <View key={item.id} className="w-[48%] rounded-2xl overflow-hidden"
               style={{ backgroundColor: t.cardBg, borderWidth: 1, borderColor: t.cardBorder, elevation: 2, shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}>
-              <Image source={item.image} className="h-28 w-full" resizeMode="cover" />
+              {item.image && <Image source={item.image} className="h-28 w-full" resizeMode="cover" />}
               <View className="p-3">
                 <Text style={{ color: t.titleText }} className="text-sm font-bold" numberOfLines={1}>{item.name}</Text>
                 <Text style={{ color: t.subText }} className="text-xs mt-0.5">{item.quantity} · {item.unitPrice}</Text>

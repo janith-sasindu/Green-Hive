@@ -1,4 +1,5 @@
-﻿import React, { useState } from "react";
+import { Alert } from "react-native";
+import React, { useState } from "react";
 import {
   Modal, View, Text, TextInput, TouchableOpacity,
   KeyboardAvoidingView, Platform, ScrollView,
@@ -9,13 +10,14 @@ interface AddProductModalProps {
   visible: boolean;
   onClose: () => void;
   isDark: boolean;
-  onAdd: (product: { name: string; quantity: string; unitPrice: string; category: string }) => void;
+  onAdd: (product: { name: string; quantity: string; unitPrice: string; category: string; location: string }) => void;
 }
 
 export const AddProductModal = ({ visible, onClose, onAdd, isDark }: AddProductModalProps) => {
   const [name, setName]           = useState("");
   const [quantity, setQuantity]   = useState("");
   const [unitPrice, setUnitPrice] = useState("");
+  const [location, setLocation] = useState("");
   const [category, setCategory]   = useState("Vegetables");
   const categories = ["Vegetables", "Fruits", "Grains", "Spices"];
 
@@ -40,9 +42,13 @@ export const AddProductModal = ({ visible, onClose, onAdd, isDark }: AddProductM
 
   const handleSave = () => {
     if (!name.trim() || !quantity.trim() || !unitPrice.trim()) return;
-    onAdd({ name: name.trim(), quantity: quantity.trim(), unitPrice: unitPrice.trim(), category });
+    if (!location.trim()) {
+      Alert.alert("Location required", "Enter the pickup location.");
+      return;
+    }
+    onAdd({ name: name.trim(), quantity: quantity.trim(), unitPrice: unitPrice.trim(), category, location: location.trim() });
     setName(""); setQuantity(""); setUnitPrice("");
-    onClose();
+
   };
 
   return (
@@ -84,6 +90,9 @@ export const AddProductModal = ({ visible, onClose, onAdd, isDark }: AddProductM
               style={{ backgroundColor: t.inputBg, borderColor: t.inputBorder, borderWidth: 1, color: t.inputText }}
               className="rounded-xl px-4 py-3 text-sm mb-4"
             />
+            <TextInput value={location} onChangeText={setLocation} placeholder="Pickup location"
+              className="mt-3 rounded-xl border border-gray-300 p-3" />
+
 
             {/* Quantity */}
             <Text style={{ color: t.label }} className="text-xs font-semibold mb-1">Available Quantity (kg) *</Text>

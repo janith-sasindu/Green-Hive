@@ -29,7 +29,7 @@ export interface SmoothScrollViewProps extends ScrollViewProps {}
 /**
  * High-performance, buttery-smooth ScrollView wrapper for Green-Hive pages.
  */
-export const SmoothScrollView = React.forwardRef<ScrollView, SmoothScrollViewProps>(
+export const SmoothScrollView = React.forwardRef<React.ComponentRef<typeof ScrollView>, SmoothScrollViewProps>(
     (props, ref) => {
         return (
             <ScrollView

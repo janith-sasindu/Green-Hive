@@ -1,3 +1,4 @@
+import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -319,11 +320,19 @@ export const TransporterActiveJobScreen: React.FC<
     );
   };
 
+  if (!currentJob.id) {
+    return (
+      <SafeAreaView className="flex-1 items-center justify-center gap-4">
+        <Text>No transport job selected.</Text>
+        <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <View className="flex-1 bg-[#F4F7F5] dark:bg-slate-900">
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
-        backgroundColor={isDark ? "#0F172A" : "#F4F7F5"}
       />
 
       {/* ================= 1. TOP HEADER ================= */}

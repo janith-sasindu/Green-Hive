@@ -6,6 +6,7 @@ import { pool } from './config/db';
 import adminRoutes from './routes/admin.routes';
 import transporterRoutes from './routes/transporter.routes';
 import farmerRoutes from './routes/farmer.routes';
+import accountRoutes from './routes/account.routes';
 import sellerRoutes from './routes/seller.routes';
 
 dotenv.config();
@@ -15,6 +16,8 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
+app.use('/api/auth', accountRoutes);
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

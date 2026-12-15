@@ -27,12 +27,12 @@ const route = Router();
 // ==========================================
 route.get('/health', getAdminHealth);
 route.post('/login', adminLogin);
-route.post('/create-admin', createAdmin);
 
 // ==========================================
 // 2. PROTECTED ROUTES (Requires Admin Token)
 // ==========================================
 route.use(verifyAdmin);
+route.post('/create-admin', createAdmin);
 
 // Admin Profile & Manage Admins
 route.get('/me', getAdminProfile);

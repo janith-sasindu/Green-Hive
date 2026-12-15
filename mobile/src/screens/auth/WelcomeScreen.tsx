@@ -29,23 +29,9 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
         navigation?.navigate("Login");
     };
 
-    const handleQuickDemo = (role: "farmer" | "seller" | "transporter") => {
-        switch (role) {
-            case "farmer":
-                navigation?.navigate("FarmerHome");
-                break;
-            case "seller":
-                navigation?.navigate("SellerHome");
-                break;
-            case "transporter":
-                navigation?.navigate("TransporterHome");
-                break;
-        }
-    };
-
     return (
         <SafeAreaView className="flex-1 bg-[#1c5d26]" edges={["top", "bottom"]}>
-            <StatusBar barStyle="light-content" backgroundColor="#1c5d26" />
+            <StatusBar barStyle="light-content" />
 
             <ScrollView
                 contentContainerStyle={{ flexGrow: 1 }}
@@ -188,70 +174,6 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
                         </TouchableOpacity>
                     </View>
 
-                    {/* Quick Demo Section */}
-                    <View className="mt-7">
-                        <View className="mb-2.5 flex-row items-center">
-                            <View className="h-[1px] flex-1 bg-gray-200" />
-                            <Text className="mx-2.5 text-[11px] font-bold tracking-wider text-gray-500 uppercase">
-                                ⚡ Quick Demo Access
-                            </Text>
-                            <View className="h-[1px] flex-1 bg-gray-200" />
-                        </View>
-
-                        <Text className="mb-3 text-center text-xs text-gray-500">
-                            Direct module access without login or signup:
-                        </Text>
-
-                        <View className="flex-row justify-between gap-2">
-                            {/* Farmer */}
-                            <TouchableOpacity
-                                onPress={() => handleQuickDemo("farmer")}
-                                activeOpacity={0.7}
-                                className="flex-1 items-center justify-center rounded-xl border border-[#c8e6c9] bg-[#e8f5e9] py-3 px-1"
-                            >
-                                <Text
-                                    className={`font-bold text-[#1c5d26] ${
-                                        isSmallDevice ? "text-[11px]" : "text-xs"
-                                    }`}
-                                    numberOfLines={1}
-                                >
-                                    🌾 Farmer
-                                </Text>
-                            </TouchableOpacity>
-
-                            {/* Retail Seller */}
-                            <TouchableOpacity
-                                onPress={() => handleQuickDemo("seller")}
-                                activeOpacity={0.7}
-                                className="flex-1 items-center justify-center rounded-xl border border-[#bfdbfe] bg-[#eff6ff] py-3 px-1"
-                            >
-                                <Text
-                                    className={`font-bold text-[#1d4ed8] ${
-                                        isSmallDevice ? "text-[11px]" : "text-xs"
-                                    }`}
-                                    numberOfLines={1}
-                                >
-                                    🏪 Retail Seller
-                                </Text>
-                            </TouchableOpacity>
-
-                            {/* Transporter */}
-                            <TouchableOpacity
-                                onPress={() => handleQuickDemo("transporter")}
-                                activeOpacity={0.7}
-                                className="flex-1 items-center justify-center rounded-xl border border-[#fde68a] bg-[#fffbeb] py-3 px-1"
-                            >
-                                <Text
-                                    className={`font-bold text-[#b45309] ${
-                                        isSmallDevice ? "text-[11px]" : "text-xs"
-                                    }`}
-                                    numberOfLines={1}
-                                >
-                                    🚛 Transporter
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
                 </View>
             </ScrollView>
         </SafeAreaView>

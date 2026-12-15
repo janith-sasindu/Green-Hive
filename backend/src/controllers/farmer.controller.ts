@@ -1,3 +1,4 @@
+import { MarketplaceRequest } from '../middleware/marketplaceAuth';
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -158,7 +159,7 @@ export const loginFarmer = async (req: Request, res: Response): Promise<void> =>
 
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT u.id, u.name, u.email, u.phone, u.password_hash, u.role, u.location, u.verified,
-              fp.farm_name, fp.farm_location, fp.avatar_letter, fp.rating, fp.completed_sales, fp.total_earnings
+              fp.farm_name, fp.farm_location, fp.avatar_url, fp.avatar_letter, fp.rating, fp.completed_sales, fp.total_earnings
        FROM users u
        LEFT JOIN farmer_profiles fp ON u.id = fp.user_id
        WHERE u.email = ? AND u.role = 'farmer'`,
@@ -217,10 +218,10 @@ export const loginFarmer = async (req: Request, res: Response): Promise<void> =>
  */
 export const getFarmerProfile = async (req: Request, res: Response): Promise<void> => {
   try {
-    const farmerId = req.params.id;
+    const farmerId = (req as MarketplaceRequest).user!.id;
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT u.id, u.name, u.email, u.phone, u.location, u.verified, u.created_at,
-              fp.farm_name, fp.farm_location, fp.avatar_letter, fp.rating, fp.completed_sales, fp.total_earnings, fp.member_since,
+              fp.farm_name, fp.farm_location, fp.avatar_url, fp.avatar_letter, fp.rating, fp.completed_sales, fp.total_earnings, fp.member_since,
               fbd.bank_name, fbd.account_number, fbd.branch_name, fbd.is_verified AS bank_verified
        FROM users u
        LEFT JOIN farmer_profiles fp ON u.id = fp.user_id
@@ -255,7 +256,7 @@ export const getFarmerProfile = async (req: Request, res: Response): Promise<voi
  */
 export const getFarmerRequirements = async (req: Request, res: Response): Promise<void> => {
   try {
-    const farmerId = Number(req.query.farmerId) || 0;
+    const farmerId = (req as MarketplaceRequest).user!.id;
 
     // Check which columns exist in requirement_ads to prevent ER_BAD_FIELD_ERROR
     const [cols]: any = await pool.query(
@@ -349,7 +350,8 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
 export const submitFulfillmentRequest = async (req: Request, res: Response): Promise<void> => {
   try {
     const requirementId = Number(req.params.id || req.body.requirementId);
-    const { farmerId, offeredQuantityKg, offeredPricePerKg, notes } = req.body;
+    const farmerId = (req as MarketplaceRequest).user!.id;
+    const { offeredQuantityKg, offeredPricePerKg, notes } = req.body;
 
     if (!requirementId || !farmerId || !offeredQuantityKg || !offeredPricePerKg) {
       res.status(400).json({
@@ -418,7 +420,7 @@ export const submitFulfillmentRequest = async (req: Request, res: Response): Pro
  */
 export const getFarmerFulfillments = async (req: Request, res: Response): Promise<void> => {
   try {
-    const farmerId = Number(req.query.farmerId || req.params.farmerId);
+    const farmerId = (req as MarketplaceRequest).user!.id;
 
     if (!farmerId) {
       res.status(400).json({ success: false, message: 'farmerId query param is required' });

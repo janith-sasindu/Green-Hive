@@ -61,7 +61,7 @@ const CreateAccountScreen = ({
 
     return (
         <View className="flex-1 bg-[#176B2C]">
-            <StatusBar barStyle="light-content" backgroundColor="#176B2C" />
+            <StatusBar barStyle="light-content" />
 
             {/* Top SafeArea for notch / status bar */}
             <SafeAreaView edges={["top"]} className="bg-[#176B2C]" />
