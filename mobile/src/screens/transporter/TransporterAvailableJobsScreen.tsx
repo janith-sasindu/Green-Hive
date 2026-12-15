@@ -8,6 +8,7 @@ import {
   StatusBar,
   Modal,
   Alert,
+  ActivityIndicator,
   useWindowDimensions,
   Platform,
   ScrollView,
@@ -67,21 +68,28 @@ export const TransporterAvailableJobsScreen = ({
     useState<AvailableTransportJob[]>(MOCK_AVAILABLE_JOBS);
   const [notifications] =
     useState<TransporterNotificationItem[]>(MOCK_NOTIFICATIONS);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState("");
 
   // Centralized API Endpoint from data folder
   const BACKEND_URL = TRANSPORTER_API_ENDPOINTS.availableJobs;
 
   const fetchAvailableJobs = useCallback(async () => {
+    setFetchError("");
     try {
       const response = await fetch(BACKEND_URL);
       const json = await response.json();
-      if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (json.success && Array.isArray(json.data)) {
         setAvailableJobs(json.data);
+      } else if (!response.ok) {
+        setFetchError(json.message || "Unable to load available transport jobs.");
       }
     } catch (error) {
-      console.log("Error loading available jobs, using mock fallback:", error);
+      console.log("Error loading available jobs:", error);
+      setFetchError("Unable to reach the server. Pull down or tap Refresh to try again.");
     } finally {
+      setLoading(false);
       setRefreshing(false);
     }
   }, [BACKEND_URL]);
@@ -374,9 +382,52 @@ export const TransporterAvailableJobsScreen = ({
           </Text>
         </View>
 
-        {/* Job Cards List */}
+        {/* Job Cards List or Empty State */}
         <View className="px-4 sm:px-5 space-y-3 sm:space-y-3.5 gap-3 sm:gap-3.5">
-          {availableJobs.map((job) => (
+          {loading && availableJobs.length === 0 ? (
+            <View className="mt-10 items-center justify-center rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 p-8">
+              <ActivityIndicator size="large" color="#E68A00" />
+              <Text className="mt-3 text-sm font-medium text-gray-500 dark:text-slate-400">
+                Loading available transport jobs...
+              </Text>
+            </View>
+          ) : availableJobs.length === 0 ? (
+            <View
+              className="mt-6 items-center justify-center rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 px-6 py-10"
+              style={{
+                elevation: 2,
+                shadowColor: "#000",
+                shadowOpacity: 0.04,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 2 },
+              }}
+            >
+              <View className="mb-4 h-16 w-16 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-500/15">
+                <Ionicons
+                  name={fetchError ? "cloud-offline-outline" : "car-outline"}
+                  size={30}
+                  color="#D97706"
+                />
+              </View>
+              <Text className="text-center text-base font-extrabold text-gray-900 dark:text-white">
+                {fetchError ? "Couldn't Load Jobs" : "No Available Transport Jobs"}
+              </Text>
+              <Text className="mt-1.5 text-center text-xs leading-5 text-gray-500 dark:text-slate-400">
+                {fetchError ||
+                  "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here."}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={onRefresh}
+                className="mt-5 flex-row items-center rounded-xl bg-[#E68A00] px-5 py-2.5"
+              >
+                <Ionicons name="refresh" size={16} color="#FFFFFF" />
+                <Text className="ml-1.5 text-xs font-bold text-white">
+                  Refresh Jobs
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : availableJobs.map((job) => (
             <TouchableOpacity
               key={job.id}
               activeOpacity={0.88}
