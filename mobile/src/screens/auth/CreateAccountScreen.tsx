@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
     View,
     Text,
@@ -11,6 +11,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { setSession } from "../../api/client";
+import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
 
 interface CreateAccountScreenProps {
     navigation: any;
@@ -36,12 +38,45 @@ const CreateAccountScreen = ({
     const isSmallDevice = screenHeight < 700 || screenWidth < 380;
 
     const role = route?.params?.role ?? "Retail Seller";
+    const googleIdToken = route?.params?.googleIdToken as string | undefined;
     const roleInfo = getRoleInfo(role);
+    const [googleLoading, setGoogleLoading] = useState(false);
 
-    const handleGoogleSignUp = () => {
+    const handleGoogleSignUp = async () => {
+        if (googleIdToken) {
+            setGoogleLoading(true);
+            try {
+                const res = await authApi.googleAuth({ idToken: googleIdToken, role });
+                if (res.user && res.token) {
+                    setSession(res.user, res.token);
+                    navigation.reset({
+                        index: 0,
+                        routes: [{ name: getHomeRouteForRole(res.user.role) }],
+                    });
+                    return;
+                }
+            } catch (err) {
+                Alert.alert(
+                    "Google Sign-Up Failed",
+                    extractAuthErrorMessage(err, "Unable to sign up with Google.")
+                );
+                return;
+            } finally {
+                setGoogleLoading(false);
+            }
+        }
+
+        if (!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) {
+            Alert.alert(
+                "Google Sign-Up Setup Required",
+                "Backend /api/auth/google is ready. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env and GOOGLE_WEB_CLIENT_ID in backend/.env to enable Google Sign-Up."
+            );
+            return;
+        }
+
         Alert.alert(
             "Google Sign In",
-            "Google authentication will be available after setup."
+            "Connect your Expo Google OAuth prompt to pass the idToken to authApi.googleAuth."
         );
     };
 
@@ -147,6 +182,7 @@ const CreateAccountScreen = ({
                             {/* Option 1: Continue with Google */}
                             <TouchableOpacity
                                 activeOpacity={0.8}
+                                disabled={googleLoading}
                                 onPress={handleGoogleSignUp}
                                 className="flex-row items-center rounded-2xl border border-[#E5E9E6] bg-white p-4 shadow-sm"
                                 style={{

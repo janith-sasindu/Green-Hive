@@ -10,12 +10,13 @@ import {
     KeyboardAvoidingView,
     Platform,
     Alert,
+    Modal,
     useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { apiClient, setSession } from "../../api/client";
-import { isAxiosError } from "axios";
+import { setSession } from "../../api/client";
+import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
 
 interface LoginScreenProps {
     navigation: any;
@@ -31,6 +32,15 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
 
+    // Forgot Password modal state
+    const [forgotVisible, setForgotVisible] = useState(false);
+    const [resetStep, setResetStep] = useState<"request" | "confirm">("request");
+    const [resetEmail, setResetEmail] = useState("");
+    const [resetCode, setResetCode] = useState("");
+    const [newPassword, setNewPassword] = useState("");
+    const [resetLoading, setResetLoading] = useState(false);
+    const [resetMessage, setResetMessage] = useState("");
+
     // Sign in with email and password
     const handleSignIn = async () => {
         if (!email.trim() || !password) {
@@ -44,15 +54,15 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
         setLoading(true);
 
         try {
-            const { data } = await apiClient.post("/auth/login", { email: email.trim(), password });
+            const data = await authApi.login(email, password);
             setSession(data.user, data.token);
-            const destination = data.user.role === "SELLER" ? "SellerHome"
-                : data.user.role === "TRANSPORTER" ? "TransporterHome" : "FarmerHome";
+            const destination = getHomeRouteForRole(data.user.role);
             navigation.reset({ index: 0, routes: [{ name: destination }] });
         } catch (err) {
-            Alert.alert("Login failed", isAxiosError(err)
-                ? err.response?.data?.message || "Unable to reach the server. Please try again."
-                : "Unable to sign in. Please try again.");
+            Alert.alert(
+                "Login failed",
+                extractAuthErrorMessage(err, "Unable to sign in. Please try again.")
+            );
         } finally {
             setLoading(false);
         }
@@ -60,14 +70,74 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
 
     // Forgot password
     const handleForgotPassword = () => {
-        navigation.navigate("ForgotPassword");
+        setResetEmail(email.trim());
+        setResetCode("");
+        setNewPassword("");
+        setResetMessage("");
+        setResetStep("request");
+        setForgotVisible(true);
+    };
+
+    const handleRequestResetCode = async () => {
+        if (!resetEmail.trim()) {
+            setResetMessage("Please enter your registered email address.");
+            return;
+        }
+        setResetLoading(true);
+        setResetMessage("");
+        try {
+            const res = await authApi.forgotPassword(resetEmail);
+            setResetStep("confirm");
+            setResetMessage(
+                res.devResetCode
+                    ? `Reset code (dev): ${res.devResetCode}`
+                    : res.message
+            );
+        } catch (err) {
+            setResetMessage(
+                extractAuthErrorMessage(err, "Unable to send reset code.")
+            );
+        } finally {
+            setResetLoading(false);
+        }
+    };
+
+    const handleConfirmPasswordReset = async () => {
+        if (!resetCode.trim() || newPassword.length < 8) {
+            setResetMessage("Enter the 6-digit code and a password of at least 8 characters.");
+            return;
+        }
+        setResetLoading(true);
+        setResetMessage("");
+        try {
+            const res = await authApi.resetPassword({
+                email: resetEmail,
+                code: resetCode,
+                newPassword,
+            });
+            setForgotVisible(false);
+            Alert.alert("Password Updated", res.message);
+        } catch (err) {
+            setResetMessage(
+                extractAuthErrorMessage(err, "Unable to reset password.")
+            );
+        } finally {
+            setResetLoading(false);
+        }
     };
 
     // Google sign in
-    const handleGoogleSignIn = () => {
+    const handleGoogleSignIn = async () => {
+        if (!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) {
+            Alert.alert(
+                "Google Sign-In Setup Required",
+                "Backend /api/auth/google is ready. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env and GOOGLE_WEB_CLIENT_ID in backend/.env to launch Google OAuth."
+            );
+            return;
+        }
         Alert.alert(
             "Google Sign In",
-            "Google authentication will be available after setup."
+            "Connect your Expo Google OAuth prompt to pass the idToken to authApi.googleAuth."
         );
     };
 
@@ -333,6 +403,94 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                     </ScrollView>
                 </KeyboardAvoidingView>
             </SafeAreaView>
+
+            {/* ================= FORGOT PASSWORD MODAL ================= */}
+            <Modal
+                visible={forgotVisible}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setForgotVisible(false)}
+            >
+                <View className="flex-1 items-center justify-center bg-black/50 px-5">
+                    <View className="w-full max-w-[400px] rounded-2xl bg-white p-5">
+                        <View className="mb-3 flex-row items-center justify-between">
+                            <Text className="text-lg font-bold text-[#1F2937]">
+                                {resetStep === "request" ? "Reset Password" : "Enter Reset Code"}
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => setForgotVisible(false)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Ionicons name="close" size={22} color="#6B7280" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text className="mb-2 text-xs text-[#6B7280]">
+                            {resetStep === "request"
+                                ? "Enter your account email to generate a 6-digit password reset code."
+                                : "Enter the 6-digit code and your new password (min 8 characters)."}
+                        </Text>
+
+                        <TextInput
+                            className="mb-3 h-[44px] rounded-xl border border-[#E0E5EB] px-3 text-sm text-[#1F2937]"
+                            placeholder="your@email.com"
+                            placeholderTextColor="#9AA39D"
+                            value={resetEmail}
+                            onChangeText={setResetEmail}
+                            keyboardType="email-address"
+                            autoCapitalize="none"
+                            editable={resetStep === "request"}
+                        />
+
+                        {resetStep === "confirm" ? (
+                            <>
+                                <TextInput
+                                    className="mb-3 h-[44px] rounded-xl border border-[#E0E5EB] px-3 text-sm text-[#1F2937]"
+                                    placeholder="6-digit code"
+                                    placeholderTextColor="#9AA39D"
+                                    value={resetCode}
+                                    onChangeText={setResetCode}
+                                    keyboardType="number-pad"
+                                    maxLength={6}
+                                />
+                                <TextInput
+                                    className="mb-3 h-[44px] rounded-xl border border-[#E0E5EB] px-3 text-sm text-[#1F2937]"
+                                    placeholder="New password (min 8 chars)"
+                                    placeholderTextColor="#9AA39D"
+                                    value={newPassword}
+                                    onChangeText={setNewPassword}
+                                    secureTextEntry={true}
+                                    autoCapitalize="none"
+                                />
+                            </>
+                        ) : null}
+
+                        {resetMessage ? (
+                            <Text className="mb-3 text-xs font-medium text-[#176B2C]">
+                                {resetMessage}
+                            </Text>
+                        ) : null}
+
+                        <TouchableOpacity
+                            onPress={
+                                resetStep === "request"
+                                    ? handleRequestResetCode
+                                    : handleConfirmPasswordReset
+                            }
+                            disabled={resetLoading}
+                            className="h-[46px] items-center justify-center rounded-xl bg-[#176B2C]"
+                        >
+                            <Text className="text-sm font-bold text-white">
+                                {resetLoading
+                                    ? "Please wait..."
+                                    : resetStep === "request"
+                                    ? "Send Reset Code"
+                                    : "Update Password"}
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 };

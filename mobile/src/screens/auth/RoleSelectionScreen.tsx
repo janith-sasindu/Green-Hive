@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
     View,
     Text,
@@ -10,10 +10,36 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { authApi, AuthRoleOption } from "../../api/authApi";
 
 interface RoleSelectionScreenProps {
     navigation: any;
+    route?: any;
 }
+
+const DEFAULT_ROLE_OPTIONS: AuthRoleOption[] = [
+    {
+        key: "farmer",
+        icon: "🌾",
+        title: "Farmer",
+        badge: "Producer",
+        description: "List and sell your fresh harvest directly to retail buyers",
+    },
+    {
+        key: "seller",
+        icon: "🏪",
+        title: "Retail Seller",
+        badge: "Buyer",
+        description: "Browse marketplace, post purchase requirements, and buy farm produce",
+    },
+    {
+        key: "transporter",
+        icon: "🚚",
+        title: "Transporter",
+        badge: "Logistics",
+        description: "Offer logistics and transport services for agricultural goods",
+    },
+];
 
 interface RoleCardProps {
     icon: string;
@@ -73,13 +99,34 @@ const RoleCard = ({
 
 const RoleSelectionScreen = ({
     navigation,
+    route,
 }: RoleSelectionScreenProps) => {
     const { height: screenHeight } = useWindowDimensions();
     const isSmallDevice = screenHeight < 700;
+    const [roles, setRoles] = useState<AuthRoleOption[]>(DEFAULT_ROLE_OPTIONS);
+    const googleIdToken = route?.params?.googleIdToken as string | undefined;
+
+    useEffect(() => {
+        let mounted = true;
+        authApi
+            .getRoles()
+            .then((res) => {
+                if (mounted && Array.isArray(res.roles) && res.roles.length > 0) {
+                    setRoles(res.roles);
+                }
+            })
+            .catch(() => {
+                // Keep offline fallback role cards
+            });
+        return () => {
+            mounted = false;
+        };
+    }, []);
 
     const handleRoleSelect = (role: string) => {
         navigation.navigate("CreateAccountScreen", {
-            role: role,
+            role,
+            googleIdToken,
         });
     };
 
@@ -149,32 +196,16 @@ const RoleSelectionScreen = ({
                     keyboardShouldPersistTaps="handled"
                     className="px-5 pt-6"
                 >
-                    {/* Farmer */}
-                    <RoleCard
-                        icon="🌾"
-                        title="Farmer"
-                        badge="Producer"
-                        description="List and sell your fresh harvest directly to retail buyers"
-                        onPress={() => handleRoleSelect("Farmer")}
-                    />
-
-                    {/* Retail Seller */}
-                    <RoleCard
-                        icon="🏪"
-                        title="Retail Seller"
-                        badge="Buyer"
-                        description="Browse marketplace, post purchase requirements, and buy farm produce"
-                        onPress={() => handleRoleSelect("Retail Seller")}
-                    />
-
-                    {/* Transporter */}
-                    <RoleCard
-                        icon="🚚"
-                        title="Transporter"
-                        badge="Logistics"
-                        description="Offer logistics and transport services for agricultural goods"
-                        onPress={() => handleRoleSelect("Transporter")}
-                    />
+                    {roles.map((item) => (
+                        <RoleCard
+                            key={item.key}
+                            icon={item.icon}
+                            title={item.title}
+                            badge={item.badge}
+                            description={item.description}
+                            onPress={() => handleRoleSelect(item.title)}
+                        />
+                    ))}
 
                     {/* Sign In Footer */}
                     <View className="mt-auto pt-6 mb-4 flex-row items-center justify-center gap-1">

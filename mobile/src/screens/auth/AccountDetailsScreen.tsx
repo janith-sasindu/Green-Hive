@@ -15,8 +15,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { apiClient } from "../../api/client";
-import { isAxiosError } from "axios";
+import { authApi, extractAuthErrorMessage } from "../../api/authApi";
+import { setSession } from "../../api/client";
 
 const vehicleTypes = ["Pickup Truck", "Small Lorry", "Large Lorry", "Refrigerated Truck", "Three-Wheeler"];
 
@@ -126,16 +126,24 @@ const AccountDetailsScreen = ({
         try {
             const roleKey = isTransporter ? "transporter" : role.toLowerCase().includes("seller") ? "seller" : "farmer";
             const format = document.base64?.startsWith("iVBOR") ? "png" : "jpeg";
-            await apiClient.post("/auth/register", {
-                fullName: fullName.trim(), email: email.trim(), phone: phone.trim(), password,
-                role: roleKey, vehicleType, vehiclePlate,
+            const result = await authApi.register({
+                fullName: fullName.trim(),
+                email: email.trim(),
+                phone: phone.trim(),
+                password,
+                role: roleKey,
+                vehicleType,
+                vehiclePlate,
                 document: 'data:image/' + format + ';base64,' + document.base64,
-            }, { timeout: 60000 });
+            });
+            if (result.user && result.token) {
+                setSession(result.user, result.token);
+            }
             Alert.alert("Account created", "You can now sign in.", [
                 { text: "Sign in", onPress: () => navigation.navigate("Login") },
             ]);
         } catch (err) {
-            setError(isAxiosError(err) ? err.response?.data?.message || "Unable to reach the server. Please try again." : "Unable to create your account.");
+            setError(extractAuthErrorMessage(err, "Unable to create your account."));
         } finally {
             setUploading(false);
         }
