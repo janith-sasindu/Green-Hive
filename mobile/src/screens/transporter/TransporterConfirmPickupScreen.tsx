@@ -21,6 +21,7 @@ import {
   ThemedAlertModalType,
 } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 // Data
 import {
@@ -390,9 +391,14 @@ export const TransporterConfirmPickupScreen: React.FC<
 
   if (!currentJob.id) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center gap-4">
-        <Text>No transport job selected.</Text>
-        <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
+      <SafeAreaView className="flex-1 justify-center bg-[#F5F8F6] px-5 dark:bg-slate-900">
+        <TransporterEmptyJobState
+          icon="cube-outline"
+          title="Select a Delivery to Confirm Pickup"
+          message="Open an active transport job first to verify and confirm pickup details."
+          primaryLabel="Go Back"
+          onPrimaryPress={() => navigation?.goBack?.()}
+        />
       </SafeAreaView>
     );
   }

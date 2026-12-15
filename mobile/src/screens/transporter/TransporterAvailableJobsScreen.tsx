@@ -39,6 +39,7 @@ import {
 } from "./data";
 import { TransporterNotificationsScreen } from "./TransporterNotificationsScreen";
 import { TransporterSubmitOfferScreen } from "./TransporterSubmitOfferScreen";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 export interface TransporterAvailableJobsScreenProps {
   navigation?: any;
@@ -392,41 +393,16 @@ export const TransporterAvailableJobsScreen = ({
               </Text>
             </View>
           ) : availableJobs.length === 0 ? (
-            <View
-              className="mt-6 items-center justify-center rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 px-6 py-10"
-              style={{
-                elevation: 2,
-                shadowColor: "#000",
-                shadowOpacity: 0.04,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 2 },
-              }}
-            >
-              <View className="mb-4 h-16 w-16 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-500/15">
-                <Ionicons
-                  name={fetchError ? "cloud-offline-outline" : "car-outline"}
-                  size={30}
-                  color="#D97706"
-                />
-              </View>
-              <Text className="text-center text-base font-extrabold text-gray-900 dark:text-white">
-                {fetchError ? "Couldn't Load Jobs" : "No Available Transport Jobs"}
-              </Text>
-              <Text className="mt-1.5 text-center text-xs leading-5 text-gray-500 dark:text-slate-400">
-                {fetchError ||
-                  "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here."}
-              </Text>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={onRefresh}
-                className="mt-5 flex-row items-center rounded-xl bg-[#E68A00] px-5 py-2.5"
-              >
-                <Ionicons name="refresh" size={16} color="#FFFFFF" />
-                <Text className="ml-1.5 text-xs font-bold text-white">
-                  Refresh Jobs
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <TransporterEmptyJobState
+              icon={fetchError ? "cloud-offline-outline" : "car-outline"}
+              title={fetchError ? "Couldn't Load Jobs" : "No Available Transport Jobs"}
+              message={
+                fetchError ||
+                "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here."
+              }
+              primaryLabel="Refresh Jobs"
+              onPrimaryPress={onRefresh}
+            />
           ) : availableJobs.map((job) => (
             <TouchableOpacity
               key={job.id}
