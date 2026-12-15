@@ -29,10 +29,10 @@ export type RootStackParamList = {
   Welcome: undefined;
   Login: undefined;
   LoginScreen: undefined;
-  RoleSelection: undefined;
-  RoleSelectionScreen: undefined;
-  CreateAccount: { role?: string } | undefined;
-  CreateAccountScreen: { role?: string } | undefined;
+  RoleSelection: { googleIdToken?: string; googleAccessToken?: string } | undefined;
+  RoleSelectionScreen: { googleIdToken?: string; googleAccessToken?: string } | undefined;
+  CreateAccount: { role?: string; googleIdToken?: string; googleAccessToken?: string } | undefined;
+  CreateAccountScreen: { role?: string; googleIdToken?: string; googleAccessToken?: string } | undefined;
   AccountDetailsScreen: { role: string };
   AccountDetails: { role: string };
   IdentityVerificationScreen: { role?: string } | undefined;

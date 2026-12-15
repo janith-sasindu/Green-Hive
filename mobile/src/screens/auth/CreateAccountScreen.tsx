@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { setSession } from "../../api/client";
 import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
+import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 interface CreateAccountScreenProps {
     navigation: any;
@@ -39,45 +40,62 @@ const CreateAccountScreen = ({
 
     const role = route?.params?.role ?? "Retail Seller";
     const googleIdToken = route?.params?.googleIdToken as string | undefined;
+    const googleAccessToken = route?.params?.googleAccessToken as string | undefined;
     const roleInfo = getRoleInfo(role);
     const [googleLoading, setGoogleLoading] = useState(false);
 
-    const handleGoogleSignUp = async () => {
-        if (googleIdToken) {
-            setGoogleLoading(true);
-            try {
-                const res = await authApi.googleAuth({ idToken: googleIdToken, role });
-                if (res.user && res.token) {
-                    setSession(res.user, res.token);
-                    navigation.reset({
-                        index: 0,
-                        routes: [{ name: getHomeRouteForRole(res.user.role) }],
-                    });
-                    return;
-                }
-            } catch (err) {
-                Alert.alert(
-                    "Google Sign-Up Failed",
-                    extractAuthErrorMessage(err, "Unable to sign up with Google.")
-                );
-                return;
-            } finally {
-                setGoogleLoading(false);
+    const completeGoogleSignUp = async (tokens: { idToken?: string; accessToken?: string }) => {
+        setGoogleLoading(true);
+        try {
+            const res = await authApi.googleAuth({
+                idToken: tokens.idToken,
+                accessToken: tokens.accessToken,
+                role,
+            });
+            if (res.user && res.token) {
+                setSession(res.user, res.token);
+                navigation.reset({
+                    index: 0,
+                    routes: [{ name: getHomeRouteForRole(res.user.role) }],
+                });
             }
+        } catch (err) {
+            Alert.alert(
+                "Google Sign-Up Failed",
+                extractAuthErrorMessage(err, "Unable to sign up with Google.")
+            );
+        } finally {
+            setGoogleLoading(false);
+        }
+    };
+
+    const { isConfigured: googleConfigured, isReady: googleReady, promptGoogleAuth } = useGoogleAuth({
+        onSuccess: completeGoogleSignUp,
+        onError: (message) => {
+            Alert.alert("Google Sign-Up Failed", message);
+        },
+    });
+
+    const handleGoogleSignUp = async () => {
+        if (googleIdToken || googleAccessToken) {
+            await completeGoogleSignUp({ idToken: googleIdToken, accessToken: googleAccessToken });
+            return;
         }
 
-        if (!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) {
+        if (!googleConfigured) {
             Alert.alert(
                 "Google Sign-Up Setup Required",
-                "Backend /api/auth/google is ready. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env and GOOGLE_WEB_CLIENT_ID in backend/.env to enable Google Sign-Up."
+                "Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env to enable Google Sign-Up."
             );
             return;
         }
 
-        Alert.alert(
-            "Google Sign In",
-            "Connect your Expo Google OAuth prompt to pass the idToken to authApi.googleAuth."
-        );
+        if (!googleReady) {
+            Alert.alert("Please wait", "Google Sign-Up is initializing. Try again in a moment.");
+            return;
+        }
+
+        await promptGoogleAuth();
     };
 
     const handleEmailSignUp = () => {
@@ -205,7 +223,7 @@ const CreateAccountScreen = ({
                                 {/* Text Content */}
                                 <View className="flex-1 pr-2">
                                     <Text className="text-base font-bold text-[#1F2937]">
-                                        Continue with Google
+                                        {googleLoading ? "Connecting Google..." : "Continue with Google"}
                                     </Text>
                                     <Text className="mt-0.5 text-xs text-[#6B7280]">
                                         Fast sign-up using your Google account

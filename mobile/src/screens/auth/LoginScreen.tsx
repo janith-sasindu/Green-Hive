@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { setSession } from "../../api/client";
 import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
+import { useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 interface LoginScreenProps {
     navigation: any;
@@ -40,6 +41,40 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
     const [newPassword, setNewPassword] = useState("");
     const [resetLoading, setResetLoading] = useState(false);
     const [resetMessage, setResetMessage] = useState("");
+    const [googleLoading, setGoogleLoading] = useState(false);
+
+    const { isConfigured: googleConfigured, isReady: googleReady, promptGoogleAuth } = useGoogleAuth({
+        onSuccess: async ({ idToken, accessToken }) => {
+            setGoogleLoading(true);
+            try {
+                const res = await authApi.googleAuth({ idToken, accessToken });
+                if (res.needsRoleSelection) {
+                    navigation.navigate("RoleSelection", {
+                        googleIdToken: idToken,
+                        googleAccessToken: accessToken,
+                    });
+                    return;
+                }
+                if (res.user && res.token) {
+                    setSession(res.user, res.token);
+                    navigation.reset({
+                        index: 0,
+                        routes: [{ name: getHomeRouteForRole(res.user.role) }],
+                    });
+                }
+            } catch (err) {
+                Alert.alert(
+                    "Google Sign-In Failed",
+                    extractAuthErrorMessage(err, "Unable to sign in with Google.")
+                );
+            } finally {
+                setGoogleLoading(false);
+            }
+        },
+        onError: (message) => {
+            Alert.alert("Google Sign-In Failed", message);
+        },
+    });
 
     // Sign in with email and password
     const handleSignIn = async () => {
@@ -128,17 +163,18 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
 
     // Google sign in
     const handleGoogleSignIn = async () => {
-        if (!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) {
+        if (!googleConfigured) {
             Alert.alert(
                 "Google Sign-In Setup Required",
-                "Backend /api/auth/google is ready. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env and GOOGLE_WEB_CLIENT_ID in backend/.env to launch Google OAuth."
+                "Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env to enable Google Sign-In."
             );
             return;
         }
-        Alert.alert(
-            "Google Sign In",
-            "Connect your Expo Google OAuth prompt to pass the idToken to authApi.googleAuth."
-        );
+        if (!googleReady) {
+            Alert.alert("Please wait", "Google Sign-In is initializing. Try again in a moment.");
+            return;
+        }
+        await promptGoogleAuth();
     };
 
     return (
@@ -368,6 +404,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                 {/* Google sign in */}
                                 <TouchableOpacity
                                     onPress={handleGoogleSignIn}
+                                    disabled={googleLoading || loading}
                                     activeOpacity={0.7}
                                     className={`flex-row items-center justify-center rounded-[12px] border border-[#E0E5EB] bg-white ${
                                         isSmallDevice ? "h-[44px]" : "h-[48px]"
@@ -378,7 +415,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                     </Text>
 
                                     <Text className="text-[15px] font-medium text-[#475467]">
-                                        Continue with Google
+                                        {googleLoading ? "Connecting Google..." : "Continue with Google"}
                                     </Text>
                                 </TouchableOpacity>
                             </View>

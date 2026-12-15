@@ -105,6 +105,7 @@ const RoleSelectionScreen = ({
     const isSmallDevice = screenHeight < 700;
     const [roles, setRoles] = useState<AuthRoleOption[]>(DEFAULT_ROLE_OPTIONS);
     const googleIdToken = route?.params?.googleIdToken as string | undefined;
+    const googleAccessToken = route?.params?.googleAccessToken as string | undefined;
 
     useEffect(() => {
         let mounted = true;
@@ -127,6 +128,7 @@ const RoleSelectionScreen = ({
         navigation.navigate("CreateAccountScreen", {
             role,
             googleIdToken,
+            googleAccessToken,
         });
     };
 
