@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Google from 'expo-auth-session/providers/google';
 
@@ -13,6 +13,14 @@ export interface GoogleTokens {
 interface UseGoogleAuthOptions {
   onSuccess: (tokens: GoogleTokens) => void | Promise<void>;
   onError?: (message: string) => void;
+}
+
+export function showAuthAlert(title: string, message: string) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(`${title}\n\n${message}`);
+    return;
+  }
+  Alert.alert(title, message);
 }
 
 /**
@@ -39,11 +47,15 @@ export function useGoogleAuth({ onSuccess, onError }: UseGoogleAuthOptions) {
     })
   );
 
+  const webRedirectUri =
+    Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : undefined;
+
   const [request, response, promptAsync] = Google.useAuthRequest({
     clientId: fallbackClientId,
     webClientId: webClientId || fallbackClientId,
     androidClientId: androidClientId || fallbackClientId,
     iosClientId: iosClientId || fallbackClientId,
+    ...(webRedirectUri ? { redirectUri: webRedirectUri } : {}),
   });
 
   useEffect(() => {
@@ -75,9 +87,43 @@ export function useGoogleAuth({ onSuccess, onError }: UseGoogleAuthOptions) {
     }
   }, [response]);
 
+  const promptGoogleAuth = async () => {
+    if (!hasPlatformClientId) {
+      onErrorRef.current?.(
+        'Google Sign-In is not configured for this platform yet. Check mobile/.env and restart Expo with "npx expo start -c".'
+      );
+      return;
+    }
+
+    if (!request) {
+      onErrorRef.current?.('Google Sign-In is still loading. Please try again in a moment.');
+      return;
+    }
+
+    try {
+      const result = await promptAsync();
+      if (result.type === 'error') {
+        onErrorRef.current?.(
+          result.error?.message || 'Google authentication failed. Please try again.'
+        );
+      } else if (result.type === 'locked') {
+        onErrorRef.current?.('Another Google sign-in window is already open.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to open Google sign-in.';
+      if (msg.toLowerCase().includes('popup') || msg.toLowerCase().includes('blocked')) {
+        onErrorRef.current?.(
+          'Your browser blocked the Google sign-in popup. Allow popups for this site and click Continue with Google again.'
+        );
+        return;
+      }
+      onErrorRef.current?.(msg);
+    }
+  };
+
   return {
     isConfigured: hasPlatformClientId,
     isReady: Boolean(request),
-    promptGoogleAuth: () => promptAsync(),
+    promptGoogleAuth,
   };
 }

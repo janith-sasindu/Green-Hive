@@ -13,7 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { setSession } from "../../api/client";
 import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
-import { useGoogleAuth } from "../../hooks/useGoogleAuth";
+import { showAuthAlert, useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 interface CreateAccountScreenProps {
     navigation: any;
@@ -43,8 +43,10 @@ const CreateAccountScreen = ({
     const googleAccessToken = route?.params?.googleAccessToken as string | undefined;
     const roleInfo = getRoleInfo(role);
     const [googleLoading, setGoogleLoading] = useState(false);
+    const [googleError, setGoogleError] = useState("");
 
     const completeGoogleSignUp = async (tokens: { idToken?: string; accessToken?: string }) => {
+        setGoogleError("");
         setGoogleLoading(true);
         try {
             const res = await authApi.googleAuth({
@@ -60,42 +62,29 @@ const CreateAccountScreen = ({
                 });
             }
         } catch (err) {
-            Alert.alert(
-                "Google Sign-Up Failed",
-                extractAuthErrorMessage(err, "Unable to sign up with Google.")
-            );
+            const msg = extractAuthErrorMessage(err, "Unable to sign up with Google.");
+            setGoogleError(msg);
+            showAuthAlert("Google Sign-Up Failed", msg);
         } finally {
             setGoogleLoading(false);
         }
     };
 
-    const { isConfigured: googleConfigured, isReady: googleReady, promptGoogleAuth } = useGoogleAuth({
+    const { promptGoogleAuth } = useGoogleAuth({
         onSuccess: completeGoogleSignUp,
         onError: (message) => {
-            Alert.alert("Google Sign-Up Failed", message);
+            setGoogleError(message);
+            showAuthAlert("Google Sign-Up Failed", message);
         },
     });
 
-    const handleGoogleSignUp = async () => {
+    const handleGoogleSignUp = () => {
+        setGoogleError("");
         if (googleIdToken || googleAccessToken) {
-            await completeGoogleSignUp({ idToken: googleIdToken, accessToken: googleAccessToken });
+            void completeGoogleSignUp({ idToken: googleIdToken, accessToken: googleAccessToken });
             return;
         }
-
-        if (!googleConfigured) {
-            Alert.alert(
-                "Google Sign-Up Setup Required",
-                "Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in mobile/.env to enable Google Sign-Up."
-            );
-            return;
-        }
-
-        if (!googleReady) {
-            Alert.alert("Please wait", "Google Sign-Up is initializing. Try again in a moment.");
-            return;
-        }
-
-        await promptGoogleAuth();
+        void promptGoogleAuth();
     };
 
     const handleEmailSignUp = () => {
@@ -197,6 +186,15 @@ const CreateAccountScreen = ({
                             className="-mt-5 w-full self-center"
                             style={{ maxWidth: 440 }}
                         >
+                            {googleError ? (
+                                <View className="mb-3 flex-row items-center rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5">
+                                    <Ionicons name="alert-circle-outline" size={16} color="#DC2626" />
+                                    <Text className="ml-2 flex-1 text-xs font-medium text-red-700">
+                                        {googleError}
+                                    </Text>
+                                </View>
+                            ) : null}
+
                             {/* Option 1: Continue with Google */}
                             <TouchableOpacity
                                 activeOpacity={0.8}
