@@ -14,6 +14,7 @@
     "db:seller": "ts-node src/scripts/setup-seller-db.ts",
     "db:schema": "ts-node src/scripts/setup-schema-db.ts",
     "db:auth": "ts-node src/scripts/setup-auth-db.ts",
+    "test:auth": "ts-node src/scripts/test-auth-api.ts",
     "test:seller": "ts-node src/scripts/test-seller-api.ts",
     "db:farmer": "ts-node src/scripts/setup-farmer-db.ts",
     "db:profile": "ts-node src/scripts/setup-profile-db.ts",
