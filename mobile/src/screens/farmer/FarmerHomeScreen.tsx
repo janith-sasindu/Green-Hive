@@ -19,6 +19,7 @@ import { FarmerRequirementsScreen } from "./FarmerRequirementsScreen";
 import { FarmerOrdersScreen, FarmerOrder } from "./FarmerOrdersScreen";
 import { FarmerProfileScreen } from "./FarmerProfileScreen";
 import { apiClient, getActiveUser, setSession, resolveProductImage } from "../../api/client";
+import { getFarmerFulfillmentsApi } from "../../api/farmerApi";
 
 interface FarmerHomeScreenProps {
   navigation?: any;
@@ -48,6 +49,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   const [orders, setOrders] = useState<FarmerOrder[]>([]);
   const [notifications, setNotifications] = useState<{ id: number; title: string; message: string; is_read: number }[]>([]);
   const [earnings, setEarnings] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(0);
 
   const loadDashboard = useCallback(async () => {
     try {
@@ -63,6 +65,17 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
       setNotifications(data.notifications);
       setEarnings(Number(data.earnings[0]?.total ?? 0));
       setDashboardState("ready");
+
+      try {
+        const fulfillmentData = await getFarmerFulfillmentsApi(currentUser?.id || 0);
+        setPendingRequests(
+          fulfillmentData.fulfillments.filter(
+            (fulfillment) => fulfillment.status.toUpperCase() === "PENDING"
+          ).length
+        );
+      } catch {
+        Alert.alert("Unable to load pending requests", "Check your connection and try again.");
+      }
     } catch {
       setDashboardState("error");
     }
@@ -147,34 +160,35 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.statusBarStyle} />
 
-      {/* ── Header ── */}
-      <SafeAreaView edges={["top"]} style={{ backgroundColor: t.headerBg }}>
-        <View className="px-5 pt-1.5 pb-2.5 flex-row items-center justify-between">
-          <View className="flex-row items-center">
-            <View
-              className="h-9 w-9 rounded-xl bg-[#14532D] items-center justify-center mr-2.5 shadow-xs overflow-hidden"
-              style={{ width: 36, height: 36 }}
-            >
-              <Image
-                source={require("../../assets/logo.png")}
-                resizeMode="contain"
-                resizeMethod="resize"
-                style={{ width: 64, height: 36 }}
-              />
+      {activeTab === "Home" && (
+        <SafeAreaView edges={["top"]} style={{ backgroundColor: t.headerBg }}>
+          <View className="px-5 pt-1.5 pb-2.5 flex-row items-center justify-between">
+            <View className="flex-row items-center">
+              <View
+                className="h-9 w-9 rounded-xl bg-[#14532D] items-center justify-center mr-2.5 shadow-xs overflow-hidden"
+                style={{ width: 36, height: 36 }}
+              >
+                <Image
+                  source={require("../../assets/logo.png")}
+                  resizeMode="contain"
+                  resizeMethod="resize"
+                  style={{ width: 64, height: 36 }}
+                />
+              </View>
+              <Text style={{ color: t.titleText }} className="text-xl font-bold">Dashboard</Text>
             </View>
-            <Text style={{ color: t.titleText }} className="text-xl font-bold">Dashboard</Text>
+            <View className="flex-row items-center">
+              <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
+                <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
+                <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
+                <Text className="text-white font-bold text-base">{avatarLetter}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-          <View className="flex-row items-center">
-            <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
-              <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
-              <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
-              <Text className="text-white font-bold text-base">{avatarLetter}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
 
       {dashboardState === "loading" && <Text className="px-5 py-2 text-gray-500">Loading dashboard...</Text>}
       {dashboardState === "error" && <TouchableOpacity className="px-5 py-2" onPress={() => void loadDashboard()}>
@@ -182,7 +196,8 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
       </TouchableOpacity>}
 
       {/* ── Main Tab Content ── */}
-      <View className="flex-1">
+      <SafeAreaView edges={activeTab === "Home" ? [] : ["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+        <View className="flex-1">
         {activeTab === "Home" && (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
 
@@ -214,7 +229,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               {[
                 { label: "Active Products", value: String(products.filter(product => product.status === "Active").length), icon: "cube-outline", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: () => setActiveTab("Products") },
                 { label: "Active Orders", value: String(orders.filter(order => !["Completed", "Cancelled"].includes(order.order_status)).length), icon: "bag-handle-outline", iconColor: "#EA580C", iconBg: t.iconBgOrange, onPress: () => setActiveTab("Orders") },
-
+                { label: "Pending Requests", value: String(pendingRequests), icon: "eye-outline", iconColor: "#2563EB", iconBg: t.iconBgBlue, onPress: () => setActiveTab("Requirements") },
                 { label: "Total Earnings", value: "Rs. " + earnings.toLocaleString(), icon: "trending-up", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: undefined },
               ].map(({ label, value, icon, iconColor, iconBg, onPress }) => (
                 <TouchableOpacity key={label} disabled={!onPress} onPress={onPress} activeOpacity={0.8}
@@ -303,7 +318,8 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             farmerName={farmerName}
           />
         )}
-      </View>
+        </View>
+      </SafeAreaView>
 
       {/* ── Bottom Navigation ── */}
       <SafeAreaView edges={["bottom"]} style={{ backgroundColor: t.navBg, borderTopWidth: 1, borderTopColor: t.navBorder }}>

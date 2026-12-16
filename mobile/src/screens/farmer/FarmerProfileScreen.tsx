@@ -213,7 +213,7 @@ export const FarmerProfileScreen = ({
       <StatusBar style={t.statusBar} />
 
       {/* Header */}
-      <SafeAreaView edges={["top"]} style={{ backgroundColor: t.headerBg }}>
+      <SafeAreaView edges={[]} style={{ backgroundColor: t.headerBg }}>
         <View style={{ maxWidth: 640, width: "100%", alignSelf: "center" }}
           className={`px-4 flex-row items-center justify-between ${isSmallDevice ? "pt-1 pb-2" : "pt-2 pb-2.5"}`}>
           <Text numberOfLines={1} style={{ color: t.titleText }}

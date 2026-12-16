@@ -9,6 +9,7 @@ import {
   StatusBar,
   Modal,
   Alert,
+  ActivityIndicator,
   useWindowDimensions,
   Platform,
   ScrollView,
@@ -39,6 +40,7 @@ import {
 } from "./data";
 import { TransporterNotificationsScreen } from "./TransporterNotificationsScreen";
 import { TransporterSubmitOfferScreen } from "./TransporterSubmitOfferScreen";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 export interface TransporterAvailableJobsScreenProps {
   navigation?: any;
@@ -68,21 +70,28 @@ export const TransporterAvailableJobsScreen = ({
     useState<AvailableTransportJob[]>(MOCK_AVAILABLE_JOBS);
   const [notifications] =
     useState<TransporterNotificationItem[]>(MOCK_NOTIFICATIONS);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState("");
 
   // Centralized API Endpoint from data folder
   const BACKEND_URL = TRANSPORTER_API_ENDPOINTS.availableJobs;
 
   const fetchAvailableJobs = useCallback(async () => {
+    setFetchError("");
     try {
       const response = await fetch(BACKEND_URL);
       const json = await response.json();
-      if (json.success && Array.isArray(json.data) && json.data.length > 0) {
+      if (json.success && Array.isArray(json.data)) {
         setAvailableJobs(json.data);
+      } else if (!response.ok) {
+        setFetchError(json.message || "Unable to load available transport jobs.");
       }
     } catch (error) {
-      console.log("Error loading available jobs, using mock fallback:", error);
+      console.log("Error loading available jobs:", error);
+      setFetchError("Unable to reach the server. Pull down or tap Refresh to try again.");
     } finally {
+      setLoading(false);
       setRefreshing(false);
     }
   }, [BACKEND_URL]);
@@ -373,9 +382,27 @@ export const TransporterAvailableJobsScreen = ({
           </Text>
         </View>
 
-        {/* Job Cards List */}
+        {/* Job Cards List or Empty State */}
         <View className="px-4 sm:px-5 space-y-3 sm:space-y-3.5 gap-3 sm:gap-3.5">
-          {availableJobs.map((job) => (
+          {loading && availableJobs.length === 0 ? (
+            <View className="mt-10 items-center justify-center rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 p-8">
+              <ActivityIndicator size="large" color="#E68A00" />
+              <Text className="mt-3 text-sm font-medium text-gray-500 dark:text-slate-400">
+                Loading available transport jobs...
+              </Text>
+            </View>
+          ) : availableJobs.length === 0 ? (
+            <TransporterEmptyJobState
+              icon={fetchError ? "cloud-offline-outline" : "car-outline"}
+              title={fetchError ? "Couldn't Load Jobs" : "No Available Transport Jobs"}
+              message={
+                fetchError ||
+                "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here."
+              }
+              primaryLabel="Refresh Jobs"
+              onPrimaryPress={onRefresh}
+            />
+          ) : availableJobs.map((job) => (
             <TouchableOpacity
               key={job.id}
               activeOpacity={0.88}

@@ -20,6 +20,7 @@ import {
   ThemedAlertModalType,
 } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 // Data
 import {
@@ -402,10 +403,15 @@ export const TransporterConfirmDeliveryScreen: React.FC<
 
     if (!currentJob.id) {
       return (
-        <View className="flex-1 items-center justify-center gap-4">
-          <Text>No transport job selected.</Text>
-          <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
-        </View>
+        <SafeAreaView className="flex-1 justify-center bg-[#F5F8F6] px-5 dark:bg-slate-900">
+          <TransporterEmptyJobState
+            icon="checkmark-done-circle-outline"
+            title="Select a Delivery to Complete"
+            message="Open an active transport job first to upload delivery proof and mark it complete."
+            primaryLabel="Go Back"
+            onPrimaryPress={() => navigation?.goBack?.()}
+          />
+        </SafeAreaView>
       );
     }
 

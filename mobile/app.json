@@ -2,6 +2,7 @@
   "expo": {
     "name": "Green Hive",
     "slug": "green-hive-mobile",
+    "scheme": "greenhive",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
@@ -13,6 +14,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.greenhive.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#0f172a"
       }
@@ -21,7 +23,8 @@
       "bundler": "metro"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-web-browser"
     ]
   }
 }

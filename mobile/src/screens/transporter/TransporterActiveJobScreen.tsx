@@ -20,6 +20,7 @@ import {
   ThemedAlertModalType,
 } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 // Data
 import {
@@ -320,14 +321,15 @@ export const TransporterActiveJobScreen: React.FC<
     );
   };
 
-  if (!currentJob.id) {
-    return (
-      <SafeAreaView className="flex-1 items-center justify-center gap-4">
-        <Text>No transport job selected.</Text>
-        <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
+  const handleBrowseJobs = () => {
+    if (onSelectTab) {
+      onSelectTab("jobs");
+    } else if (navigation?.navigate) {
+      navigation.navigate("TransporterAvailableJobs");
+    } else {
+      navigation?.goBack?.();
+    }
+  };
 
   return (
     <View className="flex-1 bg-[#F4F7F5] dark:bg-slate-900">
@@ -441,7 +443,19 @@ export const TransporterActiveJobScreen: React.FC<
         }
       >
         <View style={{ maxWidth: 540, width: "100%" }}>
-          {/* Status Row: • In Progress and #GH-T1024 */}
+          {!currentJob.id ? (
+            <TransporterEmptyJobState
+              icon="navigate-outline"
+              title="No Active Delivery Yet"
+              message="You don't have an active transport job right now. Browse available jobs and submit an offer to start a delivery."
+              primaryLabel="Browse Available Jobs"
+              onPrimaryPress={handleBrowseJobs}
+              secondaryLabel="Refresh"
+              onSecondaryPress={onRefresh}
+            />
+          ) : (
+            <>
+              {/* Status Row: • In Progress and #GH-T1024 */}
           <View className="flex-row items-center justify-between mb-3.5 mt-1 px-0.5">
             <View
               className={`flex-row items-center px-3 py-1 rounded-full ${statusStyle.bg}`}
@@ -688,6 +702,8 @@ export const TransporterActiveJobScreen: React.FC<
                 : ACTIVE_JOB_ACTIONS.confirmDelivery}
             </Text>
           </TouchableOpacity>
+            </>
+          )}
         </View>
       </SmoothScrollView>
 
