@@ -1,4 +1,4 @@
-﻿import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
 
 function key() {
   const value = process.env.VEHICLE_PLATE_ENCRYPTION_KEY;
@@ -18,7 +18,13 @@ export function encryptVehiclePlate(plate: string) {
 export function decryptVehiclePlate(value: string | null | undefined) {
   if (!value?.startsWith('v1:')) return value ?? '';
   const [, iv, tag, encrypted] = value.split(':');
-  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'hex'));
-  decipher.setAuthTag(Buffer.from(tag, 'hex'));
-  return Buffer.concat([decipher.update(Buffer.from(encrypted, 'hex')), decipher.final()]).toString('utf8');
+  if (!iv || !tag || !encrypted) return '';
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'hex'));
+    decipher.setAuthTag(Buffer.from(tag, 'hex'));
+    return Buffer.concat([decipher.update(Buffer.from(encrypted, 'hex')), decipher.final()]).toString('utf8');
+  } catch (error) {
+    console.warn('Unable to decrypt vehicle plate:', (error as Error).message);
+    return '';
+  }
 }
