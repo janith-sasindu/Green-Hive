@@ -23,6 +23,7 @@ import {
   ThemedAlertModalType,
 } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
 
 // Data
 import {
@@ -393,10 +394,15 @@ export const TransporterSubmitOfferScreen: React.FC<
 
     if (!job.id) {
       return (
-        <View className="flex-1 items-center justify-center gap-4">
-          <Text>No transport job selected.</Text>
-          <TouchableOpacity onPress={() => navigation?.goBack()}><Text>Go back</Text></TouchableOpacity>
-        </View>
+        <SafeAreaView className="flex-1 justify-center bg-[#F5F8F6] px-5 dark:bg-slate-900">
+          <TransporterEmptyJobState
+            icon="pricetag-outline"
+            title="Choose a Job to Submit an Offer"
+            message="Select an open delivery request from Available Jobs to send your transport quote."
+            primaryLabel="Go Back"
+            onPrimaryPress={() => navigation?.goBack?.()}
+          />
+        </SafeAreaView>
       );
     }
 
