@@ -1,3 +1,4 @@
+import { resolveProductImage } from "../../api/client";
 // Shared UI building blocks for the seller screens: cards, buttons, badges, form fields and dialogs.
 import React, { useState } from 'react';
 import {
@@ -183,7 +184,7 @@ export const ProductImage = ({ uri, emoji, className = '', emojiSize = 28 }: Pro
   }
   return (
     <Image
-      source={{ uri }}
+      source={{ uri: resolveProductImage(uri) }}
       resizeMode="cover"
       onError={() => setFailed(true)}
       className={`bg-gray-100 dark:bg-slate-700 ${className}`}

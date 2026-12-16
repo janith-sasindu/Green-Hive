@@ -38,13 +38,6 @@ const CreateAccountScreen = ({
     const role = route?.params?.role ?? "Retail Seller";
     const roleInfo = getRoleInfo(role);
 
-    const handleGoogleSignUp = () => {
-        Alert.alert(
-            "Google Sign In",
-            "Google authentication will be available after setup."
-        );
-    };
-
     const handleEmailSignUp = () => {
         navigation.navigate("AccountDetailsScreen", {
             role: role,
@@ -144,56 +137,7 @@ const CreateAccountScreen = ({
                             className="-mt-5 w-full self-center"
                             style={{ maxWidth: 440 }}
                         >
-                            {/* Option 1: Continue with Google */}
-                            <TouchableOpacity
-                                activeOpacity={0.8}
-                                onPress={handleGoogleSignUp}
-                                className="flex-row items-center rounded-2xl border border-[#E5E9E6] bg-white p-4 shadow-sm"
-                                style={{
-                                    shadowColor: "#000",
-                                    shadowOffset: { width: 0, height: 2 },
-                                    shadowOpacity: 0.06,
-                                    shadowRadius: 4,
-                                    elevation: 2,
-                                }}
-                            >
-                                {/* Google Icon Circle */}
-                                <View className="mr-3.5 h-12 w-12 items-center justify-center rounded-full border border-gray-100 bg-white">
-                                    <Ionicons
-                                        name="logo-google"
-                                        size={22}
-                                        color="#EA4335"
-                                    />
-                                </View>
-
-                                {/* Text Content */}
-                                <View className="flex-1 pr-2">
-                                    <Text className="text-base font-bold text-[#1F2937]">
-                                        Continue with Google
-                                    </Text>
-                                    <Text className="mt-0.5 text-xs text-[#6B7280]">
-                                        Fast sign-up using your Google account
-                                    </Text>
-                                </View>
-
-                                {/* Chevron Arrow */}
-                                <Ionicons
-                                    name="chevron-forward"
-                                    size={18}
-                                    color="#9CA3AF"
-                                />
-                            </TouchableOpacity>
-
-                            {/* Horizontal Divider */}
-                            <View className="my-5 flex-row items-center justify-center px-2">
-                                <View className="h-[1px] flex-1 bg-[#E2E8F0]" />
-                                <Text className="mx-3 text-xs font-medium text-[#94A3B8]">
-                                    or
-                                </Text>
-                                <View className="h-[1px] flex-1 bg-[#E2E8F0]" />
-                            </View>
-
-                            {/* Option 2: Sign up with Email */}
+                            {/* Sign up with Email */}
                             <TouchableOpacity
                                 activeOpacity={0.8}
                                 onPress={handleEmailSignUp}

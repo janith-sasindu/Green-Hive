@@ -110,6 +110,12 @@ async function main() {
     await applySchema('seller_schema.sql');
     await migrateExistingTables();
     await migrateRegistrationStorage();
+    const [imageColumns] = await pool.query<RowDataPacket[]>("SHOW COLUMNS FROM selling_ads LIKE 'image_url'");
+    if (!imageColumns.length) {
+      await pool.query('ALTER TABLE selling_ads ADD COLUMN image_url MEDIUMTEXT DEFAULT NULL');
+    } else if (imageColumns[0].Type === 'text') {
+      await pool.query('ALTER TABLE selling_ads MODIFY COLUMN image_url MEDIUMTEXT DEFAULT NULL');
+    }
     console.log('Green Hive database schema is ready.');
   } finally {
     await pool.end();

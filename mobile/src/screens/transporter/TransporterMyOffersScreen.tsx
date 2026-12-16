@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch } from "../../api/client";
 import React, { useState, useEffect, useCallback } from "react";
 import {
@@ -109,8 +110,8 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
 
   useEffect(() => {
     fetchProfile();
-    fetchOffers();
-  }, [fetchProfile, fetchOffers]);
+  }, [fetchProfile]);
+  useLiveRefresh(fetchOffers);
 
   const onRefresh = () => {
     setRefreshing(true);

@@ -1,5 +1,6 @@
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch } from "../../api/client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -86,9 +87,7 @@ export const TransporterAvailableJobsScreen = ({
     }
   }, [BACKEND_URL]);
 
-  useEffect(() => {
-    fetchAvailableJobs();
-  }, [fetchAvailableJobs]);
+  useLiveRefresh(fetchAvailableJobs);
 
   const onRefresh = () => {
     setRefreshing(true);

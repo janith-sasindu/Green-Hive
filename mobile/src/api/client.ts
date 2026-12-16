@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
@@ -33,6 +33,9 @@ const getBaseUrl = (): string => {
 };
 
 export const resolvedBaseUrl = getBaseUrl();
+export const resolveProductImage = (uri?: string | null) =>
+  uri?.startsWith('/farmer/products/') ? resolvedBaseUrl.replace(/\/$/, '') + uri : uri || undefined;
+
 type SessionUser = import('../types/auth').User & { location?: string; avatarLetter?: string };
 let sessionUser: SessionUser | null = null;
 let sessionToken: string | null = null;
@@ -68,3 +71,18 @@ apiClient.interceptors.request.use((config) => {
   }
   return config;
 });
+
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  if (!isAxiosError(error)) return fallback;
+  const status = error.response?.status;
+  const data: unknown = error.response?.data;
+  if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') {
+    return data.message;
+  }
+  if (status === 404) return 'This feature is unavailable on the current server version.';
+  if (status === 413) return 'The upload exceeds the server size limit.';
+  if (status && status >= 500) return 'The server could not complete the request. Try again shortly.';
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'The request timed out. Please try again.';
+  if (!error.response) return 'Unable to reach Green Hive. Check your connection and try again.';
+  return fallback;
+}

@@ -14,8 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { apiClient, setSession } from "../../api/client";
-import { isAxiosError } from "axios";
+import { apiClient, setSession, apiErrorMessage } from "../../api/client";
 
 interface LoginScreenProps {
     navigation: any;
@@ -50,25 +49,10 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                 : data.user.role === "TRANSPORTER" ? "TransporterHome" : "FarmerHome";
             navigation.reset({ index: 0, routes: [{ name: destination }] });
         } catch (err) {
-            Alert.alert("Login failed", isAxiosError(err)
-                ? err.response?.data?.message || "Unable to reach the server. Please try again."
-                : "Unable to sign in. Please try again.");
+            Alert.alert("Login failed", apiErrorMessage(err, "Unable to sign in. Please try again."));
         } finally {
             setLoading(false);
         }
-    };
-
-    // Forgot password
-    const handleForgotPassword = () => {
-        navigation.navigate("ForgotPassword");
-    };
-
-    // Google sign in
-    const handleGoogleSignIn = () => {
-        Alert.alert(
-            "Google Sign In",
-            "Google authentication will be available after setup."
-        );
     };
 
     return (
@@ -251,18 +235,6 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                     </TouchableOpacity>
                                 </View>
 
-                                {/* Forgot password */}
-                                <TouchableOpacity
-                                    onPress={handleForgotPassword}
-                                    activeOpacity={0.7}
-                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                    className="mb-3.5 mt-2.5 self-end"
-                                >
-                                    <Text className="text-[15px] font-bold text-[#237D32]">
-                                        Forgot Password?
-                                    </Text>
-                                </TouchableOpacity>
-
                                 {/* Sign in button */}
                                 <TouchableOpacity
                                     onPress={handleSignIn}
@@ -286,31 +258,6 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                     </Text>
                                 </TouchableOpacity>
 
-                                {/* OR divider */}
-                                <View className="my-3 flex-row items-center justify-center">
-                                    <View className="h-[1px] flex-1 bg-gray-200" />
-                                    <Text className="mx-3 text-[14px] uppercase font-semibold text-[#98A2B3]">
-                                        or
-                                    </Text>
-                                    <View className="h-[1px] flex-1 bg-gray-200" />
-                                </View>
-
-                                {/* Google sign in */}
-                                <TouchableOpacity
-                                    onPress={handleGoogleSignIn}
-                                    activeOpacity={0.7}
-                                    className={`flex-row items-center justify-center rounded-[12px] border border-[#E0E5EB] bg-white ${
-                                        isSmallDevice ? "h-[44px]" : "h-[48px]"
-                                    }`}
-                                >
-                                    <Text className="mr-2.5 text-[22px] font-bold text-[#4285F4]">
-                                        G
-                                    </Text>
-
-                                    <Text className="text-[15px] font-medium text-[#475467]">
-                                        Continue with Google
-                                    </Text>
-                                </TouchableOpacity>
                             </View>
                         </View>
 

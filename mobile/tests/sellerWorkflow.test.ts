@@ -210,8 +210,13 @@ describe('transporter offers', () => {
 });
 
 describe('confirming receipt', () => {
-  it('completes an in-transit order and releases the transport payment', () => {
-    const next = confirmReceipt(state, 1, NOW);
+  const deliveredState = () => ({
+    ...state,
+    orders: state.orders.map(order => order.id === 1 ? { ...order, status: 'DELIVERED' as const } : order),
+    transportJobs: state.transportJobs.map(job => job.id === 1 ? { ...job, status: 'GOODS_DELIVERED' as const } : job),
+  });
+  it('completes a delivered order and releases the transport payment', () => {
+    const next = confirmReceipt(deliveredState(), 1, NOW);
 
     expect(next.orders.find((order) => order.id === 1)).toMatchObject({
       status: 'COMPLETED',
@@ -228,8 +233,12 @@ describe('confirming receipt', () => {
     expect(() => confirmReceipt(state, 2, NOW)).toThrow('cannot be confirmed');
   });
 
+  it('is refused after pickup until the transporter confirms delivery', () => {
+    expect(() => confirmReceipt(state, 1, NOW)).toThrow('cannot be confirmed');
+  });
+
   it('is refused a second time', () => {
-    const done = confirmReceipt(state, 1, NOW);
+    const done = confirmReceipt(deliveredState(), 1, NOW);
 
     expect(() => confirmReceipt(done, 1, NOW)).toThrow('cannot be confirmed');
   });

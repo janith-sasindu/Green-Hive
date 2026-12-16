@@ -1,3 +1,4 @@
+import { pool } from '../config/db';
 import { Router } from 'express';
 import {
   getHomeScreenData,
@@ -34,6 +35,20 @@ const authenticateToken = requireMarketplaceRole('transporter');
 const router = Router();
 
 // Dashboard Home Screen
+router.get('/marketplace', authenticateToken, async (_req, res, next) => {
+  try {
+    const [products] = await pool.query(
+      `SELECT a.id, a.title, a.category, a.location, a.quantity_available, a.unit, u.name AS farmer,
+         CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS image_url
+       FROM selling_ads a JOIN users u ON u.id = a.farmer_id
+       WHERE a.status = 'active' AND a.quantity_available > 0 ORDER BY a.created_at DESC, a.id DESC`,
+    );
+    res.json({ products });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/home', authenticateToken, getHomeScreenData);
 
 // Active Job Endpoint (Must be registered before :id route)

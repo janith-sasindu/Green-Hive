@@ -1,3 +1,4 @@
+import { normalizeVehicleType } from '../config/vehicleTypes';
 import { encryptVehiclePlate, decryptVehiclePlate } from '../config/vehiclePlate';
 import { Request, Response } from 'express';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
@@ -395,111 +396,43 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
     }
 };
 
-/**
- * Syncs linked order status (and transport fee payment release on delivery) with job transitions.
- */
-async function syncOrderAndPaymentOnJobStatus(orderId: number | null | undefined, jobStatus: string): Promise<void> {
-    if (!orderId) return;
+// Keep the older status route on the same transition rules as the proof endpoints.
+export const updateJobStatus = async (req: AuthenticatedRequest, res: Response) => {
+    if (req.body.status === 'In Transit') return confirmJobPickup(req, res);
+    if (req.body.status === 'Delivered') return confirmJobDelivery(req, res);
+    return res.status(400).json({ success: false, message: 'Use pickup or delivery to update this job.' });
+};
+
+async function transitionJob(orderId: number, jobId: number, transporterId: number,
+    expected: string, next: string, fields: (string | null)[]) {
+    const conn = await pool.getConnection();
     try {
-        if (jobStatus === 'In Transit') {
-            await pool.query(
-                `UPDATE orders SET order_status = 'In Transit' WHERE id = ?`,
-                [orderId]
-            );
-        } else if (jobStatus === 'Delivered') {
-            await pool.query(
-                `UPDATE orders SET order_status = 'Completed' WHERE id = ?`,
-                [orderId]
-            );
-            await pool.query(
-                `UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND payment_type = 'transport_fee'`,
-                [orderId]
-            );
+        await conn.beginTransaction();
+        await conn.query('SELECT id FROM orders WHERE id = ? FOR UPDATE', [orderId]);
+        const [result] = await conn.execute<import('mysql2').ResultSetHeader>(
+            next === 'In Transit'
+                ? "UPDATE transport_jobs SET status = 'In Transit', pickup_timestamp = ?, pickup_notes = ?, proof_photo_url = ? WHERE id = ? AND transporter_id = ? AND status = ?"
+                : "UPDATE transport_jobs SET status = 'Delivered', delivery_timestamp = ?, delivery_notes = ?, delivery_proof_photo_url = ?, receiver_name = ? WHERE id = ? AND transporter_id = ? AND status = ?",
+            [...fields, jobId, transporterId, expected],
+        );
+        if (!result.affectedRows) {
+            await conn.rollback();
+            return false;
         }
-    } catch (err) {
-        console.warn(`Note: Failed syncing order/payment for order #${orderId} on status ${jobStatus}:`, err);
+        if (next === 'In Transit') {
+            await conn.execute("UPDATE orders SET order_status = 'In Transit' WHERE id = ? AND order_status = 'Payment Held'", [orderId]);
+        } else {
+            await conn.execute("UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND payment_type = 'transport_fee' AND status = 'Held in Escrow'", [orderId]);
+        }
+        await conn.commit();
+        return true;
+    } catch (error) {
+        await conn.rollback();
+        throw error;
+    } finally {
+        conn.release();
     }
 }
-
-/**
- * PATCH /api/transporter/jobs/:id/status
- * Updates delivery status (e.g., 'In Transit', 'Delivered')
- */
-export const updateJobStatus = async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const { id } = req.params;
-        let { status, pickupTimestamp, timestamp, notes, pickupNotes, proofPhotoUri, proofPhotoUrl } = req.body;
-
-        // Map mobile UI statuses to database ENUM values
-        if (status === 'In Progress' || status === 'At Pickup') {
-            status = 'In Transit';
-        }
-
-        const validStatuses = ['Open', 'Assigned', 'In Transit', 'Delivered', 'Cancelled'];
-        if (!validStatuses.includes(status)) {
-            return res.status(400).json({
-                success: false,
-                message: `Invalid status. Valid values: ${validStatuses.join(', ')}`,
-            });
-        }
-
-        const transporterId = req.user!.id;
-
-        // Ensure the job exists and belongs to this transporter
-        const [jobRows] = await pool.query<RowDataPacket[]>(
-            `SELECT id, status, order_id FROM transport_jobs WHERE (id = ? OR job_code = ?) AND transporter_id = ?`,
-            [id, id, transporterId]
-        );
-
-        if (jobRows.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: CONFIRM_PICKUP_MESSAGES.jobNotFound,
-            });
-        }
-
-        const job = jobRows[0];
-
-        await ensurePickupColumnsExist();
-
-        const finalTimestamp = pickupTimestamp || timestamp || null;
-        const finalNotes = notes || pickupNotes || null;
-        const finalPhoto = proofPhotoUri || proofPhotoUrl || null;
-
-        // Perform the status update
-        await pool.query(
-            `UPDATE transport_jobs 
-             SET status = ?,
-                 pickup_timestamp = COALESCE(?, pickup_timestamp),
-                 pickup_notes = COALESCE(?, pickup_notes),
-                 proof_photo_url = COALESCE(?, proof_photo_url)
-             WHERE id = ?`,
-            [status, finalTimestamp, finalNotes, finalPhoto, job.id]
-        );
-
-        // Sync linked order status and payment release
-        await syncOrderAndPaymentOnJobStatus(job.order_id, status);
-
-        return res.status(200).json({
-            success: true,
-            message: `Transport job #${id} status updated to ${status}`,
-            data: { 
-                id: job.id, 
-                status,
-                pickupTimestamp: finalTimestamp,
-                pickupNotes: finalNotes,
-                proofPhotoUri: finalPhoto,
-            },
-        });
-    } catch (error: any) {
-        console.error('Error updating job status:', error);
-        return res.status(500).json({
-            success: false,
-            message: TRANSPORTER_CONTROLLER_MESSAGES.failedUpdateJobStatus,
-            error: error.message,
-        });
-    }
-};
 
 /**
  * PATCH or POST /api/transporter/jobs/:id/pickup
@@ -559,27 +492,10 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
 
         const job = jobRows[0];
 
-        // Check if status is invalid for pickup (e.g. Delivered or Cancelled)
-        if (job.status === 'Delivered' || job.status === 'Cancelled') {
-            return res.status(400).json({
-                success: false,
-                message: `${CONFIRM_PICKUP_MESSAGES.invalidStatus} (Current: ${job.status})`,
-            });
+        if (!await transitionJob(job.order_id, job.id, transporterId, 'Assigned', 'In Transit',
+            [finalTimestamp, finalNotes, finalProofPhoto])) {
+            return res.status(409).json({ success: false, message: 'Only an assigned job can be picked up.' });
         }
-
-        // 2. Update status to 'In Transit' and store pickup details
-        await pool.query(
-            `UPDATE transport_jobs
-             SET status = 'In Transit',
-                 pickup_timestamp = ?,
-                 pickup_notes = ?,
-                 proof_photo_url = ?
-             WHERE id = ?`,
-            [finalTimestamp, finalNotes, finalProofPhoto, job.id]
-        );
-
-        // Also update order status to In Transit if linked
-        await syncOrderAndPaymentOnJobStatus(job.order_id, 'In Transit');
 
         const schedule = formatJobSchedule(job.scheduled_date);
 
@@ -697,20 +613,10 @@ export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Respons
 
         const job = jobRows[0];
 
-        // 2. Update status to 'Delivered' and store delivery details
-        await pool.query(
-            `UPDATE transport_jobs
-             SET status = 'Delivered',
-                 delivery_timestamp = ?,
-                 delivery_notes = ?,
-                 delivery_proof_photo_url = ?,
-                 receiver_name = ?
-             WHERE id = ?`,
-            [finalTimestamp, finalNotes, finalProofPhoto, finalReceiverName, job.id]
-        );
-
-        // 3. Update linked order to 'Completed' and release transport fee payment
-        await syncOrderAndPaymentOnJobStatus(job.order_id, 'Delivered');
+        if (!await transitionJob(job.order_id, job.id, transporterId, 'In Transit', 'Delivered',
+            [finalTimestamp, finalNotes, finalProofPhoto, finalReceiverName])) {
+            return res.status(409).json({ success: false, message: 'Confirm pickup before confirming delivery.' });
+        }
 
         const schedule = formatJobSchedule(job.scheduled_date);
 
@@ -1597,6 +1503,16 @@ export const getProfile = async (req: AuthenticatedRequest, res: Response) => {
  * PUT /api/transporter/profile
  * Updates transporter profile contact details, vehicle specifications, and optional avatar
  */
+async function vehicleTypeForUpdate(transporterId: number, input: unknown) {
+  const normalized = normalizeVehicleType(input);
+  if (normalized || typeof input !== 'string' || !input.trim()) return normalized;
+  // An existing custom vehicle type may be retained when saving unrelated fields.
+  const [[profile]] = await pool.execute<RowDataPacket[]>(
+    'SELECT vehicle_type FROM transporter_profiles WHERE user_id = ?', [transporterId],
+  );
+  return profile?.vehicle_type === input.trim() ? input.trim() : undefined;
+}
+
 export const updateProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const transporterId = req.user!.id;
@@ -1627,7 +1543,10 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
     const trimmedPhone = phone ? phone.trim() : '';
     const trimmedEmail = email ? email.trim() : '';
     const trimmedLocation = baseLocation ? baseLocation.trim() : '';
-    const trimmedVehicle = vehicleType ? vehicleType.trim() : '';
+    const trimmedVehicle = vehicleType == null ? null : await vehicleTypeForUpdate(transporterId, vehicleType);
+    if (vehicleType != null && !trimmedVehicle) {
+      return res.status(400).json({ success: false, message: 'Choose a valid vehicle type.' });
+    }
     const trimmedPlate = vehiclePlate ? vehiclePlate.trim().toUpperCase() : "";
 
     if (trimmedPlate && !/^[A-Z0-9 -]{3,20}$/.test(trimmedPlate)) return res.status(400).json({ message: "Enter a valid vehicle number." });
@@ -1695,7 +1614,7 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
         email: trimmedEmail,
         phone: trimmedPhone,
         baseLocation: trimmedLocation,
-        vehicleType: trimmedVehicle,
+        vehicleType: trimmedVehicle ?? undefined,
         vehiclePlate: trimmedPlate,
         rating: Number(finalProf.rating) || 0,
         onTimeDeliveryRate: finalProf.on_time_rate || '',
@@ -2428,7 +2347,8 @@ export const updateVehicleLicense = async (req: AuthenticatedRequest, res: Respo
     if (!/^[A-Z0-9 -]{3,20}$/.test(finalPlate)) return res.status(400).json({ message: "Enter a valid vehicle number." });
     const storedPlate = encryptVehiclePlate(finalPlate);
     const finalLicenseNo = licenseNumber.trim().toUpperCase();
-    const finalVehicleType = vehicleType.trim();
+    const finalVehicleType = await vehicleTypeForUpdate(transporterId, vehicleType);
+    if (!finalVehicleType) return res.status(400).json({ success: false, message: 'Choose a valid vehicle type.' });
     const finalLicenseExpiry = licenseExpiry ? licenseExpiry.trim() : "";
     const finalMakeModel = vehicleMakeModel ? vehicleMakeModel.trim() : "";
     const finalCapacity = parseInt(String(maxCapacityKg), 10) || '';

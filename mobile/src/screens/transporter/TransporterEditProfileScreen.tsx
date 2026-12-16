@@ -54,7 +54,7 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
   const [phone, setPhone] = useState(MOCK_TRANSPORTER_PROFILE.phone || "");
   const [email, setEmail] = useState(MOCK_TRANSPORTER_PROFILE.email || "");
   const [baseLocation, setBaseLocation] = useState(MOCK_TRANSPORTER_PROFILE.baseLocation || "");
-  const [vehicleType, setVehicleType] = useState(MOCK_TRANSPORTER_PROFILE.vehicleType || VEHICLE_PRESETS[0]);
+  const [vehicleType, setVehicleType] = useState("");
   const [vehiclePlate, setVehiclePlate] = useState(MOCK_TRANSPORTER_PROFILE.vehiclePlate || "");
   const [avatarUri, setAvatarUri] = useState<string | undefined>(MOCK_TRANSPORTER_PROFILE.avatarUri);
 
@@ -602,7 +602,7 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
                   <Ionicons name="car-outline" size={18} color={colors.icon} />
                   <TextInput
                     value={vehicleType}
-                    onChangeText={setVehicleType}
+                    editable={false}
                     placeholder={EDIT_PROFILE_PLACEHOLDERS.vehicleType}
                     placeholderTextColor="#9CA3AF"
                     className="flex-1 ml-2.5 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white p-0"

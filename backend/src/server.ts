@@ -18,6 +18,7 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use('/api/auth', accountRoutes);
 
+app.use('/api/farmer/products', express.json({ limit: '3mb' }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -51,15 +52,24 @@ app.get('/health', (req: Request, res: Response) => {
 });
 
 // Start Server & Test Database Connection
-app.listen(PORT, async () => {
-  console.log(`🚀 Green Hive Backend running on http://localhost:${PORT}`);
+export function startServer(port: number | string = PORT, host?: string) {
+  const server = host ? app.listen(Number(port), host) : app.listen(port);
 
-  try {
-    const connection = await pool.getConnection();
-    console.log('✅ Successfully connected to Aiven MySQL Cloud!');
-    connection.release();
-  } catch (error) {
-    console.error('❌ Database connection failed!');
-    console.error((error as Error).message);
-  }
-});
+  server.once('listening', async () => {
+    const address = server.address();
+    console.log(`🚀 Green Hive Backend listening on ${typeof address === 'object' ? address?.port : address}`);
+    try {
+      const connection = await pool.getConnection();
+      console.log('✅ Database connection established.');
+      connection.release();
+    } catch (error) {
+      console.error('❌ Database connection failed!');
+      console.error((error as Error).message);
+    }
+  });
+  return server;
+}
+
+if (require.main === module) startServer();
+
+export { app };

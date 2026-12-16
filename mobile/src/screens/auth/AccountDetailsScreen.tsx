@@ -15,10 +15,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { apiClient } from "../../api/client";
-import { isAxiosError } from "axios";
+import { apiClient, apiErrorMessage } from "../../api/client";
+import { vehicleTypes } from "../../constants/vehicleTypes";
 
-const vehicleTypes = ["Pickup Truck", "Small Lorry", "Large Lorry", "Refrigerated Truck", "Three-Wheeler"];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
@@ -135,7 +134,7 @@ const AccountDetailsScreen = ({
                 { text: "Sign in", onPress: () => navigation.navigate("Login") },
             ]);
         } catch (err) {
-            setError(isAxiosError(err) ? err.response?.data?.message || "Unable to reach the server. Please try again." : "Unable to create your account.");
+            setError(apiErrorMessage(err, "Unable to create your account."));
         } finally {
             setUploading(false);
         }

@@ -1,3 +1,4 @@
+import { vehicleTypes } from '../config/vehicleTypes';
 import { Router, json } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -7,7 +8,6 @@ import { encryptVehiclePlate } from '../config/vehiclePlate';
 
 const router = Router();
 const roles = new Set(['farmer', 'seller', 'transporter']);
-const vehicleTypes = new Set(['Pickup Truck', 'Small Lorry', 'Large Lorry', 'Refrigerated Truck', 'Three-Wheeler']);
 const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';
 
 router.post('/register', json({ limit: '15mb' }), async (req, res) => {
@@ -30,7 +30,7 @@ router.post('/register', json({ limit: '15mb' }), async (req, res) => {
       password.length < 8 || Buffer.byteLength(password) > 72 || !validImage || bytes.length > 10 * 1024 * 1024) {
     return res.status(400).json({ message: 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.' });
   }
-  if (role === 'transporter' && (!vehicleTypes.has(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))) {
+  if (role === 'transporter' && (!vehicleTypes.some(type => type === vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))) {
     return res.status(400).json({ message: 'Choose a vehicle type and enter a valid vehicle number.' });
   }
 
