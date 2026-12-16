@@ -85,6 +85,16 @@ export interface SubmitFulfillmentPayload {
   notes?: string;
 }
 
+export interface FarmerFulfillmentItemResponse {
+  status: string;
+}
+
+export interface FarmerFulfillmentsResponse {
+  success: boolean;
+  count: number;
+  fulfillments: FarmerFulfillmentItemResponse[];
+}
+
 /**
  * Fetch live buyer requirements from the database
  */
@@ -106,7 +116,7 @@ export const submitFulfillmentApi = async (payload: SubmitFulfillmentPayload): P
 /**
  * Fetch all fulfillment offers submitted by this farmer
  */
-export const getFarmerFulfillmentsApi = async (farmerId: number) => {
+export const getFarmerFulfillmentsApi = async (farmerId: number): Promise<FarmerFulfillmentsResponse> => {
   const response = await apiClient.get('/farmer/fulfillments', {
     params: { farmerId },
   });
