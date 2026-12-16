@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -45,18 +46,15 @@ export const FarmerRequirementsScreen = ({
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchRequirements = async () => {
+  const fetchRequirements = useCallback(async () => {
     try {
       const data = await getFarmerRequirementsApi(currentFarmerId);
       setRequirements(data.requirements ?? []);
-    } catch (err: any) {
-      Alert.alert("Unable to load requirements", "Check your connection and try again.");
+    } catch {
+      // Retain the last successfully loaded requirements.
     }
-  };
-
-  useEffect(() => {
-    fetchRequirements();
   }, [currentFarmerId]);
+  useLiveRefresh(fetchRequirements);
 
   const onRefresh = async () => {
     setRefreshing(true);

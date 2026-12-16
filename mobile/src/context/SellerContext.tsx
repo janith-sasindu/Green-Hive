@@ -1,3 +1,4 @@
+import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import { sellerApi } from '../api/sellerApi';
@@ -50,6 +51,7 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
   const [state, setState] = useState<SellerState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const mounted = useRef(true);
+  const stateRevision = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -59,21 +61,26 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   const apply = useCallback((next: SellerState) => {
-    if (mounted.current) setState(next);
+    if (mounted.current) {
+      stateRevision.current += 1;
+      setState(next);
+    }
   }, []);
 
   const load = useCallback(async () => {
-    setLoadError(null);
+    const revision = stateRevision.current;
     try {
-      apply((await sellerApi.getState()).state);
+      const { state: latest } = await sellerApi.getState();
+      if (revision === stateRevision.current) {
+        setLoadError(null);
+        apply(latest);
+      }
     } catch (error) {
       if (mounted.current) setLoadError(messageOf(error));
     }
   }, [apply]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useLiveRefresh(load);
 
   const actions = useMemo<SellerActions>(() => {
     // Quiet actions report a failure with an alert, then re-sync so the screen shows the truth

@@ -15,10 +15,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { vehicleTypes } from "../../constants/vehicleTypes";
 import { authApi, extractAuthErrorMessage } from "../../api/authApi";
 import { setSession } from "../../api/client";
 
-const vehicleTypes = ["Pickup Truck", "Small Lorry", "Large Lorry", "Refrigerated Truck", "Three-Wheeler"];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 

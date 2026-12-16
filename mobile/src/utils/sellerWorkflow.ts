@@ -66,10 +66,10 @@ export const getDashboardStats = (orders: Order[]): DashboardStats => ({
 
 /**
  * Self pickup orders are confirmed when the seller collects the goods. Transported orders
- * can only be confirmed after the transporter has confirmed pickup.
+ * can only be confirmed after the transporter has confirmed delivery.
  */
 export const canConfirmReceipt = (order: Order): boolean =>
-  order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : isInTransit(order);
+  order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : order.status === 'DELIVERED';
 
 /** A requirement stops accepting fulfillment requests once it is reserved or past its deadline. */
 export const getRequirementStatus = (
@@ -222,9 +222,7 @@ export function placeOrder(
       {
         category: 'payments',
         title: 'Payment Held Securely',
-        message: `${formatLkr(order.totalProductAmount)} for Order #${order.orderNumber} is held by Green Hive until ${
-          job ? 'the transporter confirms pickup' : 'you confirm receipt'
-        }.`,
+        message: `${formatLkr(order.totalProductAmount)} for Order #${order.orderNumber} is held by Green Hive until you confirm receipt.`,
         link: { screen: 'OrderDetail', orderId },
       },
       now,

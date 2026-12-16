@@ -1,5 +1,6 @@
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch, setSession } from "../../api/client";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -56,7 +57,7 @@ import { TransporterProfileScreen } from "./TransporterProfileScreen";
 import { TransporterMyOffersScreen } from "./TransporterMyOffersScreen";
 import { TransporterBankDetailsScreen } from "./TransporterBankDetailsScreen";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
-import { CommonActions, useFocusEffect } from "@react-navigation/native";
+import { CommonActions } from "@react-navigation/native";
 
 interface TransporterHomeScreenProps {
   navigation?: any;
@@ -132,17 +133,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
     }
   }, [BACKEND_URL]);
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchDashboardData();
-    }, [fetchDashboardData])
-  );
-
-  useEffect(() => {
-    if (activeTab === "home") {
-      fetchDashboardData();
-    }
-  }, [activeTab, fetchDashboardData]);
+  useLiveRefresh(fetchDashboardData);
 
   const handleConfirmPickup = () => {
     if (activeJob.status === "In Transit" || activeJob.status === "Delivered") {
@@ -191,44 +182,6 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
     if (navigation?.navigate) {
       navigation.navigate("TransporterConfirmDelivery", { job: activeJob });
     }
-  };
-
-  const handleUpdateStatus = () => {
-    const alertData = HOME_ALERTS.updateDeliveryStatus(activeJob.id);
-    Alert.alert(
-      alertData.title,
-      alertData.message,
-      [
-        {
-          text: alertData.statusInProgress,
-          onPress: () => setActiveJob((prev) => ({ ...prev, status: "In Progress" })),
-        },
-        {
-          text: alertData.statusAtPickup,
-          onPress: () => setActiveJob((prev) => ({ ...prev, status: "At Pickup" })),
-        },
-        {
-          text: alertData.statusInTransit,
-          onPress: () => setActiveJob((prev) => ({ ...prev, status: "In Transit" })),
-        },
-        {
-          text: alertData.statusDelivered,
-          onPress: () => {
-            if (navigation?.navigate) {
-              navigation.navigate("TransporterConfirmDelivery", { job: activeJob });
-            } else {
-              setActiveJob((prev) => ({ ...prev, status: "Delivered" }));
-              const completedData = HOME_ALERTS.deliveryCompleted(activeJob.cropName, activeJob.price);
-              Alert.alert(
-                completedData.title,
-                completedData.message
-              );
-            }
-          },
-        },
-        { text: alertData.cancelButton, style: "cancel" },
-      ]
-    );
   };
 
   const handleMakeOffer = (jobId: string, cropInfo: string) => {
@@ -1086,6 +1039,10 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
           </View>
 
           ) : <Text className="mx-4 mt-4 text-gray-500">No active transport job.</Text>}
+
+          <TouchableOpacity className="mx-4 mt-4 rounded-xl bg-green-800 p-3" onPress={() => navigation?.navigate("TransporterMarketplace")}>
+            <Text className="text-center font-bold text-white">Browse farm listings</Text>
+          </TouchableOpacity>
 
           {/* ================= 5. AVAILABLE JOBS SECTION ================= */}
           <View className="mt-4 sm:mt-5 px-4 sm:px-5">

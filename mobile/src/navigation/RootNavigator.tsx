@@ -1,3 +1,4 @@
+import { TransporterMarketplaceScreen } from '../screens/transporter/TransporterMarketplaceScreen';
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import WelcomeScreen from '../screens/auth/WelcomeScreen';
@@ -40,6 +41,7 @@ export type RootStackParamList = {
   FarmerHome: { user?: any; userName?: string } | undefined;
   SellerHome: undefined;
   TransporterHome: undefined;
+  TransporterMarketplace: undefined;
   TransporterAvailableJobs: undefined;
   TransporterNotifications: undefined;
   TransporterSubmitOffer: { job?: any } | undefined;
@@ -95,6 +97,7 @@ export default function RootNavigator() {
         component={TransporterHomeScreen}
         options={{ headerShown: false }}
       />
+      <Stack.Screen name="TransporterMarketplace" component={TransporterMarketplaceScreen} />
       <Stack.Screen
         name="TransporterAvailableJobs"
         component={TransporterAvailableJobsScreen}

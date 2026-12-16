@@ -1,3 +1,4 @@
+import { vehicleTypes } from "../../../constants/vehicleTypes";
 /**
  * Mock Data for Transporter Module
  * Cleanly separated and organized to avoid hardcoding inside UI components.
@@ -283,14 +284,7 @@ export const MOCK_TRANSPORTER_VEHICLE_LICENSE: TransporterVehicleAndLicense = {
 /**
  * Vehicle Presets
  */
-export const VEHICLE_PRESETS: string[] = [
-    "Lorry - 3 Ton",
-    "Mini Lorry - 1.5 Ton",
-    "Pickup Truck",
-    "Van - 1 Ton",
-    "Refrigerated Truck",
-    "Heavy Lorry - 5 Ton",
-];
+export const VEHICLE_PRESETS: string[] = [...vehicleTypes];
 
 export const VEHICLE_TYPE_PRESETS = VEHICLE_PRESETS;
 

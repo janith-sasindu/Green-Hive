@@ -108,7 +108,9 @@ async function buildState(sellerId: number) {
 
   // Marketplace
   const [adRows] = await pool.query(
-    `SELECT a.*, a.farmer_id AS farmer_id, ${FARMER_COLS}
+    `SELECT a.id, a.farmer_id, a.title, a.category, a.quantity_available, a.price_per_kg, a.location,
+            a.description, a.created_at, a.valid_until, a.status,
+            CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS image_url, ${FARMER_COLS}
      FROM selling_ads a ${FARMER_JOIN.replace('%ID%', 'a.farmer_id')}
      WHERE a.status IN ('active', 'sold_out') ORDER BY a.created_at DESC`,
   );
@@ -121,7 +123,7 @@ async function buildState(sellerId: number) {
     quantityAvailableKg: num(r.quantity_available),
     unitPriceLkr: num(r.price_per_kg),
     location: r.location,
-    pickupAddress: r.farm_address || r.location,
+    pickupAddress: r.location || r.farm_address,
     description: r.description ?? '',
     availabilityStartDate: dateOnly(r.created_at),
     availabilityEndDate: r.valid_until ? dateOnly(r.valid_until) : dateOnly(r.created_at),
@@ -132,7 +134,7 @@ async function buildState(sellerId: number) {
 
   // Orders, jobs and payments
   const [orderRows] = await pool.query(
-    `SELECT o.*, ${FARMER_COLS}, a.location AS ad_location, a.image_url AS ad_image, a.category AS ad_category
+    `SELECT o.*, ${FARMER_COLS}, a.location AS ad_location, CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS ad_image, a.category AS ad_category
      FROM orders o
      ${FARMER_JOIN.replace('%ID%', 'o.farmer_id')}
      LEFT JOIN selling_ads a ON a.id = o.selling_ad_id
@@ -169,7 +171,7 @@ async function buildState(sellerId: number) {
     const job = jobByOrder.get(o.id);
     const transported = Boolean(job) || o.delivery_method === 'TRANSPORTATION';
     let status = ORDER_STATUS[o.order_status] ?? 'CREATED';
-    if (status === 'PICKED_UP' && job?.status === 'Delivered') status = 'DELIVERED';
+    if (job?.status === 'Delivered' && (status === 'PICKED_UP' || (status === 'COMPLETED' && o.payment_status === 'Held by Green Hive'))) status = 'DELIVERED';
     const productPaid = o.payment_status === 'Held by Green Hive' ? 'HELD' : 'RELEASED';
     const feePayment = payments.find((p) => p.order_id === o.id && p.payment_type === 'transport_fee');
     const assigned = job && job.transporter_id && ['Assigned', 'In Transit', 'Delivered'].includes(job.status);
@@ -191,7 +193,7 @@ async function buildState(sellerId: number) {
       deliveryMethod: transported ? 'TRANSPORTATION' : 'SELF_PICKUP',
       status,
       farmer: farmerSummary(o),
-      pickupAddress: o.farm_address || o.ad_location || '',
+      pickupAddress: o.ad_location || o.farm_address || '',
       emoji: emojiFor(o.ad_category ?? 'Vegetables'),
       imageUrl: o.ad_image || undefined,
       productPaymentStatus: productPaid,
@@ -432,8 +434,8 @@ export const placeOrder = handler(async (req) => {
     if (source?.kind === 'product') {
       const quantityKg = Number(source.quantityKg);
       const [rows] = await conn.query(
-        `SELECT a.*, COALESCE(fp.farm_location, a.location) AS pickup FROM selling_ads a
-         LEFT JOIN farmer_profiles fp ON fp.user_id = a.farmer_id WHERE a.id = ? FOR UPDATE`,
+        `SELECT a.id, a.status, a.quantity_available, a.price_per_kg, a.farmer_id, a.title, a.location AS pickup FROM selling_ads a
+         WHERE a.id = ? FOR UPDATE`,
         [Number(source.productId)],
       );
       const ad = (rows as Row[])[0];
@@ -480,24 +482,26 @@ export const placeOrder = handler(async (req) => {
       [txCode, newOrderId, sellerId, line.farmerId, total],
     );
 
-    let jobId: number | null = null;
     if (deliveryMethod === 'TRANSPORTATION') {
       const jobCode = await nextCode(conn, 'transport_jobs', 'job_code', 'TR-', 1000);
       const parsed = new Date(`${transport.requiredDate} ${transport.requiredTime ?? '08:00 AM'}`);
-      const [jobResult] = await conn.query(
+      await conn.query(
         `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, vehicle_type, fee, scheduled_date, status)
          VALUES (?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
         [jobCode, newOrderId, line.pickup || 'Farm pickup', String(transport.deliveryLocation).trim(), Number.isNaN(parsed.getTime()) ? new Date() : parsed],
       );
-      jobId = (jobResult as any).insertId;
     }
 
+    await conn.execute(
+      "INSERT INTO farmer_notifications (farmer_id, title, message, type, order_id) VALUES (?, 'New order', ?, 'order', ?)",
+      [line.farmerId, "A seller ordered " + line.productName + ".", orderCode],
+    );
     await notify(
       conn,
       sellerId,
       'payments',
       'Payment Held Securely',
-      `${lkr(total)} for Order ${stripHash(orderCode)} is held by Green Hive until ${jobId ? 'the transporter confirms pickup' : 'you confirm receipt'}.`,
+      `${lkr(total)} for Order ${stripHash(orderCode)} is held by Green Hive until you confirm receipt.`,
       { screen: 'OrderDetail', id: newOrderId },
     );
     return newOrderId;
@@ -529,12 +533,16 @@ export const approveTransportOffer = handler(async (req) => {
       `INSERT INTO payments (tx_code, order_id, payer_id, payee_id, amount, payment_type, status) VALUES (?, ?, ?, ?, ?, 'transport_fee', 'Held in Escrow')`,
       [txCode, job.order_id, sellerId, offer.transporter_id, offer.quote_price],
     );
+    await conn.execute(
+      "INSERT INTO transporter_notifications (transporter_id, title, message, type, job_id) VALUES (?, 'Transport offer accepted', ?, 'assignment', ?)",
+      [offer.transporter_id, "Your offer was accepted for " + job.job_code + ".", job.job_code],
+    );
     await notify(
       conn,
       sellerId,
       'payments',
       'Transportation Payment Held',
-      `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until you confirm delivery.`,
+      `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until the transporter confirms delivery.`,
       { screen: 'TransportJobDetail', id: jobId },
     );
   });
@@ -559,23 +567,22 @@ export const confirmReceipt = handler(async (req) => {
     const [jobRows] = await conn.query(`SELECT * FROM transport_jobs WHERE order_id = ? FOR UPDATE`, [orderId]);
     const job = (jobRows as Row[])[0];
     const transported = Boolean(job) || order.delivery_method === 'TRANSPORTATION';
-    const ok = transported ? order.order_status === 'In Transit' : order.order_status === 'Payment Held';
+    const ok = transported ? job?.status === 'Delivered' && (order.order_status === 'In Transit' || (order.order_status === 'Completed' && order.payment_status === 'Held by Green Hive')) : order.order_status === 'Payment Held';
     if (!ok) throw new HttpError(409, 'Receipt cannot be confirmed for this order yet.');
 
     await conn.query(`UPDATE orders SET order_status = 'Completed', payment_status = 'Completed' WHERE id = ?`, [orderId]);
     await conn.query(`UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'Held in Escrow'`, [orderId]);
-    if (job) await conn.query(`UPDATE transport_jobs SET status = 'Delivered' WHERE id = ?`, [job.id]);
 
-    const [feeRows] = await conn.query(`SELECT amount FROM payments WHERE order_id = ? AND payment_type = 'transport_fee'`, [orderId]);
-    const fee = num((feeRows as Row[])[0]?.amount);
+    await conn.execute(
+      "INSERT INTO farmer_notifications (farmer_id, title, message, type, order_id) VALUES (?, 'Product payment released', ?, 'payment', ?)",
+      [order.farmer_id, "The seller confirmed receipt for " + order.order_code + ".", order.order_code],
+    );
     await notify(
       conn,
       sellerId,
       'payments',
-      transported ? 'Transportation Payment Released' : 'Product Payment Released',
-      transported
-        ? `${lkr(fee)} was released to the transporter after you confirmed delivery of Order ${stripHash(order.order_code)}.`
-        : `${lkr(num(order.total_amount))} was released to the farmer after you confirmed receipt of Order ${stripHash(order.order_code)}.`,
+      'Product Payment Released',
+      `${lkr(num(order.total_amount))} was released to the farmer after you confirmed receipt of Order ${stripHash(order.order_code)}.`,
       { screen: 'OrderDetail', id: orderId },
     );
   });

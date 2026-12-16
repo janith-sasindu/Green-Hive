@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS selling_ads (
   unit VARCHAR(20) DEFAULT 'kg',
   location VARCHAR(150) NOT NULL,
   description TEXT DEFAULT NULL,
-  image_url TEXT DEFAULT NULL,
+  image_url MEDIUMTEXT DEFAULT NULL,
   valid_until DATE DEFAULT NULL,
   status ENUM('active', 'sold_out', 'cancelled') DEFAULT 'active',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
