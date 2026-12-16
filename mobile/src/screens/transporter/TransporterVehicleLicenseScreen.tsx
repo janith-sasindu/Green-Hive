@@ -1254,7 +1254,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                 </Text>
                 <TextInput
                   value={editVehicleType}
-                  onChangeText={setEditVehicleType}
+                  editable={false}
                   placeholder={VEHICLE_LICENSE_EDIT_MODAL.vehicleTypePresetsPrompt}
                   placeholderTextColor="#94A3B8"
                   className="bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-gray-900 dark:text-white mb-2"

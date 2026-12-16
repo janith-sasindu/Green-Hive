@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import { useLiveRefresh } from '../../hooks/useLiveRefresh';
+import { apiErrorMessage } from "../../api/client";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -11,12 +13,13 @@ import {
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { AddProductModal } from "./AddProductModal";
+import { AddProductModal, NewProduct, ListingDraft } from "./AddProductModal";
 import { FarmerProductsScreen } from "./FarmerProductsScreen";
 import { FarmerRequirementsScreen } from "./FarmerRequirementsScreen";
 import { FarmerOrdersScreen, FarmerOrder } from "./FarmerOrdersScreen";
 import { FarmerProfileScreen } from "./FarmerProfileScreen";
-import { apiClient, getActiveUser, setSession } from "../../api/client";
+import { apiClient, getActiveUser, setSession, resolveProductImage } from "../../api/client";
+import { getFarmerFulfillmentsApi } from "../../api/farmerApi";
 
 interface FarmerHomeScreenProps {
   navigation?: any;
@@ -40,36 +43,75 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   // Dark mode state — owned here and passed to all child screens
   const [isDark, setIsDark] = useState(false);
 
-  const [products, setProducts] = useState<{ id: string; name: string; quantity: string; unitPrice: string; status: string; image?: { uri: string } }[]>([]);
+  const [editing, setEditing] = useState<{ id: string; draft: ListingDraft }>();
+  const [dashboardState, setDashboardState] = useState<"loading" | "ready" | "error">("loading");
+  const [products, setProducts] = useState<{ id: string; name: string; quantity: string; unitPrice: string; status: string; draft: ListingDraft; image?: { uri: string } }[]>([]);
   const [orders, setOrders] = useState<FarmerOrder[]>([]);
   const [notifications, setNotifications] = useState<{ id: number; title: string; message: string; is_read: number }[]>([]);
   const [earnings, setEarnings] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(0);
 
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     try {
       const { data } = await apiClient.get("/farmer/dashboard");
-      setProducts(data.products.map((row: { id: number; title: string; quantity_available: string; unit: string; price_per_kg: string; status: string; image_url?: string }) => ({
+      setProducts(data.products.map((row: { id: number; title: string; quantity_available: string; unit: string; price_per_kg: string; category: string; location: string; status: string; image_url?: string }) => ({
         id: String(row.id), name: row.title, quantity: row.quantity_available + " " + row.unit,
         unitPrice: "Rs. " + row.price_per_kg + "/" + row.unit, status: row.status === "active" ? "Active" : row.status,
-        image: row.image_url ? { uri: row.image_url } : undefined,
+        draft: { name: row.title, category: row.category, location: row.location,
+          quantity: String(row.quantity_available), unitPrice: String(row.price_per_kg), imageUri: resolveProductImage(row.image_url) },
+        image: row.image_url ? { uri: resolveProductImage(row.image_url)! } : undefined,
       })));
       setOrders(data.orders);
       setNotifications(data.notifications);
       setEarnings(Number(data.earnings[0]?.total ?? 0));
+      setDashboardState("ready");
+
+      try {
+        const fulfillmentData = await getFarmerFulfillmentsApi(currentUser?.id || 0);
+        setPendingRequests(
+          fulfillmentData.fulfillments.filter(
+            (fulfillment) => fulfillment.status.toUpperCase() === "PENDING"
+          ).length
+        );
+      } catch {
+        Alert.alert("Unable to load pending requests", "Check your connection and try again.");
+      }
     } catch {
-      Alert.alert("Unable to load dashboard", "Check your connection and try again.");
+      setDashboardState("error");
+    }
+  }, []);
+  useLiveRefresh(loadDashboard);
+
+  const handleAddProduct = async (product: NewProduct) => {
+    try {
+      if (editing) {
+        await apiClient.put("/farmer/products/" + editing.id, { ...product, expectedQuantity: editing.draft.quantity }, { timeout: 60000 });
+      } else {
+        await apiClient.post("/farmer/products", product, { timeout: 60000 });
+      }
+      setIsAddModalOpen(false);
+      setEditing(undefined);
+      await loadDashboard();
+      return true;
+    } catch (error) {
+      Alert.alert(editing ? "Unable to save listing" : "Unable to add product", apiErrorMessage(error, "Please try again."));
+      return false;
     }
   };
-  useEffect(() => { void loadDashboard(); }, [activeTab]);
 
-  const handleAddProduct = async (product: { name: string; quantity: string; unitPrice: string; category: string; location: string }) => {
-    try {
-      await apiClient.post("/farmer/products", product);
-      setIsAddModalOpen(false);
-      await loadDashboard();
-    } catch {
-      Alert.alert("Unable to add product", "Check the product details and try again.");
-    }
+  const removeProduct = (id: string, name: string) => {
+    Alert.alert("Remove listing?", name + " will be hidden from the marketplace. Existing orders stay available.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: async () => {
+        try {
+          await apiClient.delete("/farmer/products/" + id);
+          setProducts(current => current.filter(product => product.id !== id));
+          await loadDashboard();
+        } catch {
+          Alert.alert("Unable to remove listing", "Check your connection and try again.");
+        }
+      } },
+    ]);
   };
 
   const handleLogout = () => {
@@ -118,37 +160,44 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
     <View style={{ flex: 1, backgroundColor: t.bg }}>
       <StatusBar style={t.statusBarStyle} />
 
-      {/* ── Header ── */}
-      <SafeAreaView edges={["top"]} style={{ backgroundColor: t.headerBg }}>
-        <View className="px-5 pt-1.5 pb-2.5 flex-row items-center justify-between">
-          <View className="flex-row items-center">
-            <View
-              className="h-9 w-9 rounded-xl bg-[#14532D] items-center justify-center mr-2.5 shadow-xs overflow-hidden"
-              style={{ width: 36, height: 36 }}
-            >
-              <Image
-                source={require("../../assets/logo.png")}
-                resizeMode="contain"
-                resizeMethod="resize"
-                style={{ width: 64, height: 36 }}
-              />
+      {activeTab === "Home" && (
+        <SafeAreaView edges={["top"]} style={{ backgroundColor: t.headerBg }}>
+          <View className="px-5 pt-1.5 pb-2.5 flex-row items-center justify-between">
+            <View className="flex-row items-center">
+              <View
+                className="h-9 w-9 rounded-xl bg-[#14532D] items-center justify-center mr-2.5 shadow-xs overflow-hidden"
+                style={{ width: 36, height: 36 }}
+              >
+                <Image
+                  source={require("../../assets/logo.png")}
+                  resizeMode="contain"
+                  resizeMethod="resize"
+                  style={{ width: 64, height: 36 }}
+                />
+              </View>
+              <Text style={{ color: t.titleText }} className="text-xl font-bold">Dashboard</Text>
             </View>
-            <Text style={{ color: t.titleText }} className="text-xl font-bold">Dashboard</Text>
+            <View className="flex-row items-center">
+              <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
+                <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
+                <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
+                <Text className="text-white font-bold text-base">{avatarLetter}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-          <View className="flex-row items-center">
-            <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
-              <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
-              <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
-              <Text className="text-white font-bold text-base">{avatarLetter}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
+
+      {dashboardState === "loading" && <Text className="px-5 py-2 text-gray-500">Loading dashboard...</Text>}
+      {dashboardState === "error" && <TouchableOpacity className="px-5 py-2" onPress={() => void loadDashboard()}>
+        <Text accessibilityRole="alert" className="text-red-600">Unable to refresh the dashboard. Tap to retry.</Text>
+      </TouchableOpacity>}
 
       {/* ── Main Tab Content ── */}
-      <View className="flex-1">
+      <SafeAreaView edges={activeTab === "Home" ? [] : ["top"]} style={{ flex: 1, backgroundColor: t.bg }}>
+        <View className="flex-1">
         {activeTab === "Home" && (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
 
@@ -180,7 +229,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               {[
                 { label: "Active Products", value: String(products.filter(product => product.status === "Active").length), icon: "cube-outline", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: () => setActiveTab("Products") },
                 { label: "Active Orders", value: String(orders.filter(order => !["Completed", "Cancelled"].includes(order.order_status)).length), icon: "bag-handle-outline", iconColor: "#EA580C", iconBg: t.iconBgOrange, onPress: () => setActiveTab("Orders") },
-
+                { label: "Pending Requests", value: String(pendingRequests), icon: "eye-outline", iconColor: "#2563EB", iconBg: t.iconBgBlue, onPress: () => setActiveTab("Requirements") },
                 { label: "Total Earnings", value: "Rs. " + earnings.toLocaleString(), icon: "trending-up", iconColor: "#16A34A", iconBg: t.iconBgGreen, onPress: undefined },
               ].map(({ label, value, icon, iconColor, iconBg, onPress }) => (
                 <TouchableOpacity key={label} disabled={!onPress} onPress={onPress} activeOpacity={0.8}
@@ -250,7 +299,13 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
           </ScrollView>
         )}
 
-        {activeTab === "Products" && <FarmerProductsScreen products={products} onOpenAddModal={() => setIsAddModalOpen(true)} onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
+        {activeTab === "Products" && <FarmerProductsScreen products={products} onEditProduct={id => {
+          const product = products.find(item => item.id === id);
+          if (product) {
+            setEditing({ id, draft: product.draft });
+            setIsAddModalOpen(true);
+          }
+        }} onRemoveProduct={removeProduct} onOpenAddModal={() => setIsAddModalOpen(true)} onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
         {activeTab === "Requirements" && <FarmerRequirementsScreen onBackToHome={() => setActiveTab("Home")} isDark={isDark} farmerId={currentUser?.id} />}
         {activeTab === "Orders" && <FarmerOrdersScreen orders={orders} onBackToHome={() => setActiveTab("Home")} isDark={isDark} />}
         {activeTab === "Profile" && (
@@ -263,7 +318,8 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             farmerName={farmerName}
           />
         )}
-      </View>
+        </View>
+      </SafeAreaView>
 
       {/* ── Bottom Navigation ── */}
       <SafeAreaView edges={["bottom"]} style={{ backgroundColor: t.navBg, borderTopWidth: 1, borderTopColor: t.navBorder }}>
@@ -282,7 +338,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
       </SafeAreaView>
 
       {/* ── Add Product Modal ── */}
-      <AddProductModal visible={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} onAdd={handleAddProduct} isDark={isDark} />
+      {isAddModalOpen && <AddProductModal visible initial={editing?.draft} onClose={() => { setIsAddModalOpen(false); setEditing(undefined); }} onAdd={handleAddProduct} isDark={isDark} />}
 
       {/* ── Notifications Modal ── */}
       <Modal visible={notificationsModalOpen} transparent animationType="fade" onRequestClose={() => setNotificationsModalOpen(false)}>

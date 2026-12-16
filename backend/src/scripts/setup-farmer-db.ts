@@ -59,7 +59,7 @@ async function setupFarmerDb() {
         unit VARCHAR(20) DEFAULT 'kg',
         location VARCHAR(150) NOT NULL,
         description TEXT DEFAULT NULL,
-        image_url TEXT DEFAULT NULL,
+        image_url MEDIUMTEXT DEFAULT NULL,
         valid_until DATE DEFAULT NULL,
         status ENUM('active', 'sold_out', 'cancelled') DEFAULT 'active',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -81,7 +81,7 @@ async function setupFarmerDb() {
       console.log('➕ Added description column to selling_ads.');
     }
     if (!colNames.includes('image_url')) {
-      await pool.query(`ALTER TABLE selling_ads ADD COLUMN image_url TEXT DEFAULT NULL`);
+      await pool.query(`ALTER TABLE selling_ads ADD COLUMN image_url MEDIUMTEXT DEFAULT NULL`);
       console.log('➕ Added image_url column to selling_ads.');
     }
     if (!colNames.includes('valid_until')) {

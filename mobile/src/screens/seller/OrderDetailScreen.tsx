@@ -166,9 +166,8 @@ export const OrderDetailScreen = () => {
       : undefined;
   const job = transportJobs.find((item) => item.id === order.transportJobId);
   const transporterName = job ? getAssignedTransporterName(job) : undefined;
-  // What confirming receipt releases: the transporter's payment, or the farmer's for self pickup
-  const releaseAmount = transported ? (order.transportCost ?? 0) : order.totalProductAmount;
-  const releaseRecipient = transported ? (transporterName ?? 'the transporter') : order.farmer.name;
+  const releaseAmount = order.totalProductAmount;
+  const releaseRecipient = order.farmer.name;
 
   // Only reachable while canConfirmReceipt(order) holds, which is the rule confirmReceipt enforces
   const handleConfirmReceipt = async () => {
@@ -228,9 +227,7 @@ export const OrderDetailScreen = () => {
               caption={
                 order.productPaymentStatus === 'RELEASED'
                   ? `Released to ${order.farmer.name}`
-                  : transported
-                    ? 'Released to the farmer when pickup is confirmed'
-                    : 'Released to the farmer when you confirm receipt'
+                  : 'Released to the farmer when you confirm receipt'
               }
               amount={formatLkr(order.totalProductAmount)}
               status={PRODUCT_PAYMENT_STATUS[order.productPaymentStatus]}
@@ -242,7 +239,7 @@ export const OrderDetailScreen = () => {
                   order.transportPaymentStatus === 'RELEASED'
                     ? `Released to ${transporterName ?? 'the transporter'}`
                     : order.transportPaymentStatus === 'HELD'
-                      ? 'Released to the transporter when you confirm delivery'
+                      ? 'Released when the transporter confirms delivery'
                       : 'Paid when you approve a transporter offer'
                 }
                 amount={order.transportCost !== undefined ? formatLkr(order.transportCost) : '—'}

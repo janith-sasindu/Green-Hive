@@ -8,12 +8,14 @@ interface ProductItem {
 
 interface FarmerProductsScreenProps {
   products: ProductItem[];
+  onEditProduct: (id: string) => void;
+  onRemoveProduct: (id: string, name: string) => void;
   onOpenAddModal: () => void;
   onBackToHome: () => void;
   isDark: boolean;
 }
 
-export const FarmerProductsScreen = ({ products, onOpenAddModal, onBackToHome, isDark }: FarmerProductsScreenProps) => {
+export const FarmerProductsScreen = ({ products, onEditProduct, onRemoveProduct, onOpenAddModal, onBackToHome, isDark }: FarmerProductsScreenProps) => {
   const t = {
     bg:           isDark ? "#0F1A12" : "#F5F8F6",
     headerBg:     isDark ? "#172116" : "#FFFFFF",
@@ -56,6 +58,14 @@ export const FarmerProductsScreen = ({ products, onOpenAddModal, onBackToHome, i
                   <View className="h-1.5 w-1.5 rounded-full bg-[#16A34A] mr-1.5" />
                   <Text className="text-[11px] font-semibold text-[#16A34A]">{item.status}</Text>
                 </View>
+                <TouchableOpacity className="mt-3 self-start" accessibilityLabel={"Edit " + item.name}
+                  onPress={() => onEditProduct(item.id)}>
+                  <Text className="text-xs font-semibold text-green-700">Edit listing</Text>
+                </TouchableOpacity>
+                <TouchableOpacity className="mt-3 self-start" accessibilityLabel={"Remove " + item.name}
+                  onPress={() => onRemoveProduct(item.id, item.name)}>
+                  <Text className="text-xs font-semibold text-red-600">Remove listing</Text>
+                </TouchableOpacity>
               </View>
             </View>
           ))}
