@@ -53,7 +53,7 @@ export default function PaymentsPage() {
 
   // 2. Real Backend Action: Release Escrow Payment to Farmer
   const handleRelease = async (paymentId: number | string) => {
-    if (!window.confirm('Are you sure you want to release these held funds to the payee?')) {
+    if (!window.confirm('Are you sure you want to mark this payment as settled?')) {
       return;
     }
 
@@ -78,10 +78,10 @@ export default function PaymentsPage() {
           {loading ? (
             <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Syncing escrow transactions from Aiven MySQL...
+              Syncing payment records from database...
             </span>
           ) : (
-            <span>🟢 Live Escrow Vault connected</span>
+            <span>🟢 Payment records connected</span>
           )}
         </div>
 
@@ -105,13 +105,13 @@ export default function PaymentsPage() {
 
       {/* 1. Top 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {/* Held in Escrow */}
+        {/* Pending Payments */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/90 dark:border-slate-800 shadow-md shadow-slate-200/50 dark:shadow-none flex items-start justify-between transition-colors">
           <div>
-            <p className="text-xs font-medium text-slate-400 mb-1">Held in Escrow (Green Hive)</p>
+            <p className="text-xs font-medium text-slate-400 mb-1">Pending Payments</p>
             <h3 className="text-2xl font-bold text-slate-800 dark:text-white">{summary.totalHeldAmount}</h3>
             <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 font-medium">
-              {holdingPayments.length} transactions pending release
+              {holdingPayments.length} transactions awaiting confirmation
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
@@ -122,10 +122,10 @@ export default function PaymentsPage() {
         {/* Completed Sales */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/90 dark:border-slate-800 shadow-md shadow-slate-200/50 dark:shadow-none flex items-start justify-between transition-colors">
           <div>
-            <p className="text-xs font-medium text-slate-400 mb-1">Completed Payouts</p>
+            <p className="text-xs font-medium text-slate-400 mb-1">Completed Settlements</p>
             <h3 className="text-2xl font-bold text-slate-800 dark:text-white">{summary.totalCompletedAmount}</h3>
             <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
-              {completedPayments.length} transactions released
+              {completedPayments.length} transactions settled
             </p>
           </div>
           <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
@@ -146,26 +146,26 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      {/* 2. Payment Holding Sales (Escrow) */}
+      {/* 2. Pending Order Payments */}
       <div className="space-y-4">
         <div>
           <div className="flex items-center gap-2.5">
             <span className="w-1.5 h-5 rounded-full bg-amber-500"></span>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white">Payment Holding Sales (Escrow)</h3>
+            <h3 className="text-base font-bold text-slate-800 dark:text-white">Pending Order Payments</h3>
             <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60">
               {holdingPayments.length}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Buyer funds held safely by Green Hive until goods are confirmed delivered.
+            Order and transport payments recorded in the system awaiting delivery confirmation.
           </p>
         </div>
 
-        {/* Holding Cards List */}
+        {/* Pending Cards List */}
         <div className="space-y-3">
           {holdingPayments.length === 0 && !loading ? (
             <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200/90 dark:border-slate-800">
-              <p className="text-slate-400 text-sm">No funds currently held in escrow.</p>
+              <p className="text-slate-400 text-sm">No pending order payments right now.</p>
             </div>
           ) : (
             holdingPayments.map((item) => (
@@ -195,16 +195,16 @@ export default function PaymentsPage() {
                       Payee: <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{item.payee_name}</span>
                     </p>
                     <p className="text-xs text-slate-400">
-                      Held since {item.held_at ? new Date(item.held_at).toLocaleDateString() : 'N/A'}
+                      Recorded {item.held_at ? new Date(item.held_at).toLocaleDateString() : 'N/A'}
                     </p>
                   </div>
                 </div>
 
-                {/* Right: Amount & Release Escrow Button */}
+                {/* Right: Amount & Mark Settled Button */}
                 <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 shrink-0">
                   <div className="text-left sm:text-right">
                     <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/50 mb-1">
-                      {item.status}
+                      {item.status === 'Held in Escrow' ? 'Pending Settlement' : item.status}
                     </span>
                     <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                       Rs. {Number(item.amount).toLocaleString()}
@@ -222,7 +222,7 @@ export default function PaymentsPage() {
                     ) : (
                       <ArrowRight className="w-3.5 h-3.5" />
                     )}
-                    <span>Release Escrow</span>
+                    <span>Mark Settled</span>
                   </button>
                 </div>
               </div>
@@ -236,13 +236,13 @@ export default function PaymentsPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <span className="w-1.5 h-5 rounded-full bg-emerald-600"></span>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white">Completed Sales & Payouts</h3>
+            <h3 className="text-base font-bold text-slate-800 dark:text-white">Completed Settlements</h3>
             <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60">
               {completedPayments.length}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Successfully released funds — all delivery conditions verified.
+            Order payments settled — delivery conditions verified.
           </p>
         </div>
 
@@ -286,7 +286,7 @@ export default function PaymentsPage() {
 
                 <div className="text-right shrink-0 space-y-1">
                   <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50">
-                    {item.status}
+                    {item.status === 'Released' ? 'Settled' : item.status}
                   </span>
                   <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                     Rs. {Number(item.amount).toLocaleString()}

@@ -22,7 +22,7 @@ export const CONFIRM_DELIVERY_CARGO = {
   cardTitle: "Cargo Details",
   productLabel: "Product",
   quantityLabel: "Quantity",
-  earningsLabel: "Earnings to Release:",
+  earningsLabel: "Delivery Fee:",
   fallbackProduct: "Agricultural Produce",
   fallbackQuantity: "Standard Load",
   fallbackPrice: "Rs. 0",
@@ -95,7 +95,7 @@ export const CONFIRM_DELIVERY_ALERTS = {
   success: {
     title: "Delivery Confirmed!",
     message: (dropoff: string, price: string) =>
-      `Cargo successfully delivered to ${dropoff}. Payment of ${price} has been released and credited to your wallet.`,
+      `Cargo successfully delivered to ${dropoff}. Delivery fee of ${price} has been marked settled.`,
     buttonText: "View Trip Status",
   },
   failure: {

@@ -221,8 +221,8 @@ export function placeOrder(
       next,
       {
         category: 'payments',
-        title: 'Payment Held Securely',
-        message: `${formatLkr(order.totalProductAmount)} for Order #${order.orderNumber} is held by Green Hive until you confirm receipt.`,
+        title: 'Order Recorded',
+        message: `${formatLkr(order.totalProductAmount)} for Order #${order.orderNumber} will settle upon receipt confirmation.`,
         link: { screen: 'OrderDetail', orderId },
       },
       now,
@@ -310,8 +310,8 @@ export function approveTransportOffer(
     next,
     {
       category: 'payments',
-      title: 'Transportation Payment Held',
-      message: `${formatLkr(offer.proposedCost)} for Job #${job.jobNumber} is held by Green Hive until you confirm delivery.`,
+      title: 'Transport Fee Agreed',
+      message: `${formatLkr(offer.proposedCost)} for Job #${job.jobNumber} will settle upon delivery confirmation.`,
       link: { screen: 'TransportJobDetail', jobId },
     },
     now,

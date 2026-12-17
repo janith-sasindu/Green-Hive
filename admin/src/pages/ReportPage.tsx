@@ -48,8 +48,8 @@ export default function ReportsPage() {
       "Metric,Value\n" +
       `Total Users,${stats.totalUsers}\n` +
       `Active Orders,${stats.activeOrders}\n` +
-      `Held in Escrow,${paymentSummary.totalHeldAmount}\n` +
-      `Completed Payouts,${paymentSummary.totalCompletedAmount}\n` +
+      `Pending Payments,${paymentSummary.totalHeldAmount}\n` +
+      `Completed Settlements,${paymentSummary.totalCompletedAmount}\n` +
       `Total Transactions,${paymentSummary.totalTransactionsCount}\n`;
 
     const encodedUri = encodeURI(csvContent);
@@ -67,7 +67,7 @@ export default function ReportsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-slate-800 dark:text-white">Financial &amp; Platform Reports</h2>
-          <p className="text-xs text-slate-400 mt-1">Audit platform volume, escrow payouts, and order summaries.</p>
+          <p className="text-xs text-slate-400 mt-1">Audit platform volume, order payments, and order summaries.</p>
         </div>
 
         <button
@@ -82,15 +82,15 @@ export default function ReportsPage() {
       {/* Metrics Overview */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/90 dark:border-slate-800 shadow-md shadow-slate-200/50 dark:shadow-none">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Completed Payouts</p>
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Completed Settlements</p>
           <h3 className="text-2xl font-bold text-slate-800 dark:text-white mt-1">{paymentSummary.totalCompletedAmount}</h3>
           <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-2 font-medium">Verified deliveries</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/90 dark:border-slate-800 shadow-md shadow-slate-200/50 dark:shadow-none">
-          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Escrow Balance</p>
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Pending Payments</p>
           <h3 className="text-2xl font-bold text-slate-800 dark:text-white mt-1">{paymentSummary.totalHeldAmount}</h3>
-          <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-medium">In transit &amp; holding</p>
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-medium">Awaiting delivery settlement</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 border border-slate-200/90 dark:border-slate-800 shadow-md shadow-slate-200/50 dark:shadow-none">
