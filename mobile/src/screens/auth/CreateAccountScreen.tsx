@@ -54,6 +54,16 @@ const CreateAccountScreen = ({
                 accessToken: tokens.accessToken,
                 role,
             });
+            if (res.needsAccountDetails) {
+                navigation.navigate("AccountDetailsScreen", {
+                    role,
+                    isGoogleSignup: true,
+                    googleIdToken: tokens.idToken,
+                    googleAccessToken: tokens.accessToken,
+                    googleProfile: res.googleProfile,
+                });
+                return;
+            }
             if (res.user && res.token) {
                 setSession(res.user, res.token);
                 navigation.reset({

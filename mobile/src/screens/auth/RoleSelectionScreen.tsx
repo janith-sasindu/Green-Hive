@@ -106,6 +106,9 @@ const RoleSelectionScreen = ({
     const [roles, setRoles] = useState<AuthRoleOption[]>(DEFAULT_ROLE_OPTIONS);
     const googleIdToken = route?.params?.googleIdToken as string | undefined;
     const googleAccessToken = route?.params?.googleAccessToken as string | undefined;
+    const googleProfile = route?.params?.googleProfile as
+        | { name?: string; email?: string; avatarUrl?: string | null }
+        | undefined;
 
     useEffect(() => {
         let mounted = true;
@@ -125,10 +128,18 @@ const RoleSelectionScreen = ({
     }, []);
 
     const handleRoleSelect = (role: string) => {
+        if (googleIdToken || googleAccessToken) {
+            navigation.navigate("AccountDetailsScreen", {
+                role,
+                isGoogleSignup: true,
+                googleIdToken,
+                googleAccessToken,
+                googleProfile,
+            });
+            return;
+        }
         navigation.navigate("CreateAccountScreen", {
             role,
-            googleIdToken,
-            googleAccessToken,
         });
     };
 

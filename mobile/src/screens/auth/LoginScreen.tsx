@@ -52,6 +52,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                     navigation.navigate("RoleSelection", {
                         googleIdToken: idToken,
                         googleAccessToken: accessToken,
+                        googleProfile: res.googleProfile,
                     });
                     return;
                 }

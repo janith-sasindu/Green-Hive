@@ -30,12 +30,32 @@ export type RootStackParamList = {
   Welcome: undefined;
   Login: undefined;
   LoginScreen: undefined;
-  RoleSelection: { googleIdToken?: string; googleAccessToken?: string } | undefined;
-  RoleSelectionScreen: { googleIdToken?: string; googleAccessToken?: string } | undefined;
+  RoleSelection: {
+    googleIdToken?: string;
+    googleAccessToken?: string;
+    googleProfile?: { name?: string; email?: string; avatarUrl?: string | null };
+  } | undefined;
+  RoleSelectionScreen: {
+    googleIdToken?: string;
+    googleAccessToken?: string;
+    googleProfile?: { name?: string; email?: string; avatarUrl?: string | null };
+  } | undefined;
   CreateAccount: { role?: string; googleIdToken?: string; googleAccessToken?: string } | undefined;
   CreateAccountScreen: { role?: string; googleIdToken?: string; googleAccessToken?: string } | undefined;
-  AccountDetailsScreen: { role: string };
-  AccountDetails: { role: string };
+  AccountDetailsScreen: {
+    role: string;
+    isGoogleSignup?: boolean;
+    googleIdToken?: string;
+    googleAccessToken?: string;
+    googleProfile?: { name?: string; email?: string; avatarUrl?: string | null };
+  };
+  AccountDetails: {
+    role: string;
+    isGoogleSignup?: boolean;
+    googleIdToken?: string;
+    googleAccessToken?: string;
+    googleProfile?: { name?: string; email?: string; avatarUrl?: string | null };
+  };
   IdentityVerificationScreen: { role?: string } | undefined;
   IdentityVerification: { role?: string } | undefined;
   FarmerHome: { user?: any; userName?: string } | undefined;

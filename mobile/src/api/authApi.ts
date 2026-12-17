@@ -51,6 +51,7 @@ export interface GoogleAuthResponse {
   user?: AuthSessionUser;
   isNewUser?: boolean;
   needsRoleSelection?: boolean;
+  needsAccountDetails?: boolean;
   googleProfile?: {
     googleId: string;
     email: string;
@@ -107,8 +108,15 @@ export const authApi = {
     idToken?: string;
     accessToken?: string;
     role?: string;
+    fullName?: string;
+    phone?: string;
+    vehicleType?: string;
+    vehiclePlate?: string;
+    document?: string;
   }): Promise<GoogleAuthResponse> {
-    const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', payload);
+    const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', payload, {
+      timeout: payload.document ? 60000 : 15000,
+    });
     return data;
   },
 
