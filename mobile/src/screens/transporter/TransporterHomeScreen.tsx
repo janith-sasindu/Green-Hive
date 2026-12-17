@@ -513,7 +513,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                     className="text-[11.5px] sm:text-[12px] font-medium text-[#FEF3C7] mt-0.5"
                     numberOfLines={1}
                   >
-                    {profile.vehicleType}
+                    {profile.baseLocation ? `${profile.vehicleType} · ${profile.baseLocation}` : profile.vehicleType}
                   </Text>
                   {profile.isVerified && (
                     <View className="flex-row items-center mt-0.5">
@@ -1849,6 +1849,11 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className="text-xs font-semibold text-gray-500 dark:text-slate-400">
                   {profile.email}
                 </Text>
+                {profile.baseLocation ? (
+                  <Text className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">
+                    📍 {profile.baseLocation}
+                  </Text>
+                ) : null}
                 <Text className="text-xs text-amber-700 dark:text-amber-300 font-bold mt-1">
                   {HOME_PROFILE_MODAL.ratingSubtitle(profile.rating, profile.completedJobs)}
                 </Text>

@@ -1505,12 +1505,15 @@ export const getProfile = async (req: AuthenticatedRequest, res: Response) => {
  */
 async function vehicleTypeForUpdate(transporterId: number, input: unknown) {
   const normalized = normalizeVehicleType(input);
-  if (normalized || typeof input !== 'string' || !input.trim()) return normalized;
+  if (normalized) return normalized;
+  if (typeof input !== 'string') return undefined;
+  const trimmed = input.trim();
+  if (/^[A-Za-z0-9 &()/-]{2,60}$/.test(trimmed)) return trimmed;
   // An existing custom vehicle type may be retained when saving unrelated fields.
   const [[profile]] = await pool.execute<RowDataPacket[]>(
     'SELECT vehicle_type FROM transporter_profiles WHERE user_id = ?', [transporterId],
   );
-  return profile?.vehicle_type === input.trim() ? input.trim() : undefined;
+  return profile?.vehicle_type === trimmed ? trimmed : undefined;
 }
 
 export const updateProfile = async (req: AuthenticatedRequest, res: Response) => {

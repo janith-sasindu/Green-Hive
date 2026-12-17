@@ -114,18 +114,19 @@ export async function initializeRoleRecords(
   params: {
     userId: number;
     role: MarketplaceRole;
+    location?: string | null;
     encryptedPlate?: string | null;
     vehicleType?: string;
     avatarUrl?: string | null;
   }
 ): Promise<void> {
-  const { userId, role, encryptedPlate, vehicleType, avatarUrl } = params;
+  const { userId, role, location, encryptedPlate, vehicleType, avatarUrl } = params;
 
   if (role === 'farmer') {
     await conn.execute(
       `INSERT IGNORE INTO farmer_profiles (user_id, farm_location, avatar_url, rating, member_since)
-       VALUES (?, NULL, ?, NULL, DATE_FORMAT(NOW(), '%M %Y'))`,
-      [userId, avatarUrl ?? null]
+       VALUES (?, ?, ?, NULL, DATE_FORMAT(NOW(), '%M %Y'))`,
+      [userId, location ?? null, avatarUrl ?? null]
     );
     await conn.execute(
       `INSERT IGNORE INTO farmer_notification_settings

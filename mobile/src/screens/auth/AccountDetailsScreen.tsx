@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
+import { DISTRICTS } from "../../constants/districts";
 import {
     authApi,
     extractAuthErrorMessage,
@@ -52,6 +53,7 @@ const AccountDetailsScreen = ({
     const [fullName, setFullName] = useState(googleProfile?.name ?? "");
     const [email, setEmail] = useState(googleProfile?.email ?? "");
     const [phone, setPhone] = useState("");
+    const [location, setLocation] = useState("");
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
@@ -119,6 +121,11 @@ const AccountDetailsScreen = ({
             return;
         }
 
+        if (location.trim().length < 2 || location.trim().length > 150) {
+            setError("Please enter your location (city or district).");
+            return;
+        }
+
         if (!isGoogleSignup) {
             if (!password) {
                 setError("Please enter a password.");
@@ -172,6 +179,7 @@ const AccountDetailsScreen = ({
                     intent: "signup",
                     fullName: fullName.trim(),
                     phone: phone.trim(),
+                    location: location.trim(),
                     vehicleType: vehicleType.trim(),
                     vehiclePlate: vehiclePlate.trim().toUpperCase(),
                     document: documentDataUri,
@@ -192,6 +200,7 @@ const AccountDetailsScreen = ({
                 fullName: fullName.trim(),
                 email: email.trim(),
                 phone: phone.trim(),
+                location: location.trim(),
                 password,
                 role: roleKey,
                 vehicleType: vehicleType.trim(),
@@ -340,6 +349,47 @@ const AccountDetailsScreen = ({
                                     autoComplete="tel"
                                     isSmallDevice={isSmallDevice}
                                 />
+
+                                {/* Location */}
+                                <FormField
+                                    label="Location / District"
+                                    icon="location-outline"
+                                    placeholder="e.g. Kandy, Nuwara Eliya, Colombo"
+                                    value={location}
+                                    onChangeText={setLocation}
+                                    autoCapitalize="words"
+                                    isSmallDevice={isSmallDevice}
+                                />
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    className="mb-3.5"
+                                    contentContainerStyle={{ gap: 6 }}
+                                >
+                                    {DISTRICTS.map((district) => {
+                                        const active = location.trim().toLowerCase() === district.toLowerCase();
+                                        return (
+                                            <TouchableOpacity
+                                                key={district}
+                                                onPress={() => setLocation(district)}
+                                                activeOpacity={0.75}
+                                                className={`rounded-full border px-2.5 py-1 ${
+                                                    active
+                                                        ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                        : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                }`}
+                                            >
+                                                <Text
+                                                    className={`text-[11px] font-medium ${
+                                                        active ? "text-[#176B2C]" : "text-[#475569]"
+                                                    }`}
+                                                >
+                                                    {district}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
 
                                 {/* Password & Re-enter Password (not required for Google Sign-Up) */}
                                 {!isGoogleSignup && (

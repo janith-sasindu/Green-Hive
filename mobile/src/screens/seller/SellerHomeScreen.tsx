@@ -140,7 +140,7 @@ export const SellerHomeScreen = () => {
                 {profile.name}
               </Text>
               <Text className="text-xs text-blue-100" numberOfLines={1}>
-                {profile.businessName} · {profile.location}
+                {profile.location ? `${profile.businessName} · ${profile.location}` : profile.businessName}
               </Text>
             </View>
           </View>

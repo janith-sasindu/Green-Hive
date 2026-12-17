@@ -34,9 +34,13 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
 
   // Dynamically resolve logged-in user profile info
   const currentUser = route?.params?.user || getActiveUser();
-  const farmerName = route?.params?.userName || currentUser?.name || "Farmer";
+  const [farmerName, setFarmerName] = useState<string>(
+    route?.params?.userName || currentUser?.name || "Farmer"
+  );
+  const [farmerLocation, setFarmerLocation] = useState<string>(
+    currentUser?.location || ""
+  );
   const avatarLetter = (farmerName.trim()[0] || "S").toUpperCase();
-  const farmerLocation = currentUser?.location || "";
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [notificationsModalOpen, setNotificationsModalOpen] = useState(false);
@@ -55,6 +59,10 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   const loadDashboard = useCallback(async () => {
     try {
       const { data } = await apiClient.get("/farmer/dashboard");
+      if (data.farmer) {
+        if (data.farmer.name) setFarmerName(data.farmer.name);
+        if (data.farmer.location !== undefined) setFarmerLocation(data.farmer.location || "");
+      }
       setProducts(data.products.map((row: { id: number; title: string; quantity_available: string; unit: string; price_per_kg: string; category: string; location: string; status: string; image_url?: string }) => ({
         id: String(row.id), name: row.title, quantity: row.quantity_available + " " + row.unit,
         unitPrice: "Rs. " + row.price_per_kg + "/" + row.unit, status: row.status === "active" ? "Active" : row.status,
@@ -218,7 +226,9 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
                   <Text className="text-xl font-bold text-white mt-0.5" numberOfLines={1}>{farmerName}</Text>
                   <View className="flex-row items-center mt-1">
                     <Ionicons name="checkmark-circle-outline" size={14} color="#86EFAC" />
-                    <Text className="text-xs text-[#C6E7CD] ml-1 font-medium">Verified Farmer · {farmerLocation}</Text>
+                    <Text className="text-xs text-[#C6E7CD] ml-1 font-medium">
+                      {farmerLocation ? `Verified Farmer · ${farmerLocation}` : "Verified Farmer"}
+                    </Text>
                   </View>
                 </View>
               </View>
@@ -320,6 +330,10 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             setIsDark={setIsDark}
             user={currentUser}
             farmerName={farmerName}
+            onProfileUpdated={({ name, location }) => {
+              setFarmerName(name);
+              setFarmerLocation(location);
+            }}
           />
         )}
         </View>
