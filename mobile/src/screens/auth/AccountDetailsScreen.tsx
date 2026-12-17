@@ -53,7 +53,7 @@ const AccountDetailsScreen = ({
     const [email, setEmail] = useState(googleProfile?.email ?? "");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
     const [document, setDocument] =
         useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -127,6 +127,16 @@ const AccountDetailsScreen = ({
 
             if (password.length < 8) {
                 setError("Password must contain at least 8 characters.");
+                return;
+            }
+
+            if (!confirmPassword) {
+                setError("Please re-enter your password.");
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                setError("Passwords do not match.");
                 return;
             }
         }
@@ -328,49 +338,33 @@ const AccountDetailsScreen = ({
                                     isSmallDevice={isSmallDevice}
                                 />
 
-                                {/* Password (not required for Google Sign-Up) */}
+                                {/* Password & Re-enter Password (not required for Google Sign-Up) */}
                                 {!isGoogleSignup && (
-                                <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
-                                    <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
-                                        Password
-                                    </Text>
-
-                                    <View
-                                        className={`${
-                                            isSmallDevice ? "h-[42px]" : "h-[46px]"
-                                        } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 bg-white`}
-                                    >
-                                        <Ionicons
-                                            name="lock-closed-outline"
-                                            size={isSmallDevice ? 16 : 18}
-                                            color="#94A3B8"
-                                        />
-
-                                        <TextInput
-                                            className="ml-2 flex-1 h-full text-[14px] text-[#344054]"
-                                            style={{ height: "100%" }}
+                                    <>
+                                        <FormField
+                                            label="Password"
+                                            icon="lock-closed-outline"
                                             placeholder="Create password (min 8 characters)"
-                                            placeholderTextColor="#9AA39D"
                                             value={password}
                                             onChangeText={setPassword}
-                                            secureTextEntry={!showPassword}
                                             autoCapitalize="none"
                                             autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
                                         />
 
-                                        <TouchableOpacity
-                                            onPress={() => setShowPassword(!showPassword)}
-                                            className="p-1"
-                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        >
-                                            <Ionicons
-                                                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                                                size={isSmallDevice ? 16 : 18}
-                                                color="#94A3B8"
-                                            />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
+                                        <FormField
+                                            label="Re-enter Password"
+                                            icon="lock-closed-outline"
+                                            placeholder="Re-enter your password"
+                                            value={confirmPassword}
+                                            onChangeText={setConfirmPassword}
+                                            autoCapitalize="none"
+                                            autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                    </>
                                 )}
 
                                 {/* National ID Card Required Info Box */}
@@ -543,8 +537,9 @@ interface FormFieldProps {
     onChangeText: (value: string) => void;
     keyboardType?: "default" | "email-address" | "phone-pad";
     autoCapitalize?: "none" | "sentences" | "words" | "characters";
-    autoComplete?: "name" | "email" | "tel";
+    autoComplete?: "name" | "email" | "tel" | "new-password";
     editable?: boolean;
+    isPassword?: boolean;
     isSmallDevice?: boolean;
 }
 
@@ -558,8 +553,11 @@ const FormField = ({
     autoCapitalize = "sentences",
     autoComplete,
     editable = true,
+    isPassword = false,
     isSmallDevice = false,
 }: FormFieldProps) => {
+    const [hidden, setHidden] = useState(true);
+
     return (
         <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
             <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
@@ -588,7 +586,22 @@ const FormField = ({
                     autoCapitalize={autoCapitalize}
                     autoComplete={autoComplete}
                     editable={editable}
+                    secureTextEntry={isPassword ? hidden : false}
                 />
+
+                {isPassword && (
+                    <TouchableOpacity
+                        onPress={() => setHidden((prev) => !prev)}
+                        className="p-1"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <Ionicons
+                            name={hidden ? "eye-outline" : "eye-off-outline"}
+                            size={isSmallDevice ? 16 : 18}
+                            color="#94A3B8"
+                        />
+                    </TouchableOpacity>
+                )}
             </View>
         </View>
     );
