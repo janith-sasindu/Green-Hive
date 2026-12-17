@@ -409,16 +409,17 @@ async function main() {
       phone: '0777778899',
       role: 'Transporter',
       password: 'Password123',
-      vehicleType: 'Pickup Truck',
+      vehicleType: 'Van',
       vehiclePlate: 'WP AB-1234',
       document: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Transporter with encrypted vehicle plate',
+      'POST /register creates Transporter with custom typed vehicle type and encrypted plate',
       regTransporter.status === 201 &&
         regTransporter.json.user?.role === 'TRANSPORTER' &&
         (!mockState ||
-          (mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
+          (mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
+            mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
             decryptVehiclePlate(mockState.transporterProfiles[0]?.vehicle_plate) === 'WP AB-1234')),
       regTransporter.json
     );

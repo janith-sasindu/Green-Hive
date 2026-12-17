@@ -10,7 +10,6 @@ import {
   ROLE_OPTIONS,
   VALID_ROLES,
   VEHICLE_TYPES,
-  VEHICLE_TYPE_SET,
   ensureAuthSchema,
   formatAuthUser,
   getJwtSecret,
@@ -137,8 +136,11 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     return 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.';
   }
 
-  if (role === 'transporter' && (!VEHICLE_TYPE_SET.has(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))) {
-    return 'Choose a vehicle type and enter a valid vehicle number.';
+  if (
+    role === 'transporter' &&
+    (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))
+  ) {
+    return 'Enter your vehicle type and a valid vehicle number.';
   }
 
   return null;

@@ -150,8 +150,11 @@ const AccountDetailsScreen = ({
             return;
         }
 
-        if (isTransporter && (!vehicleType || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))) {
-            setError("Choose a vehicle type and enter a valid vehicle number.");
+        if (
+            isTransporter &&
+            (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType.trim()) || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))
+        ) {
+            setError("Enter your vehicle type (e.g. Lorry, Van, Three-Wheeler) and a valid vehicle number.");
             return;
         }
 
@@ -169,8 +172,8 @@ const AccountDetailsScreen = ({
                     intent: "signup",
                     fullName: fullName.trim(),
                     phone: phone.trim(),
-                    vehicleType,
-                    vehiclePlate,
+                    vehicleType: vehicleType.trim(),
+                    vehiclePlate: vehiclePlate.trim().toUpperCase(),
                     document: documentDataUri,
                 });
                 if (result.user && result.token) {
@@ -191,8 +194,8 @@ const AccountDetailsScreen = ({
                 phone: phone.trim(),
                 password,
                 role: roleKey,
-                vehicleType,
-                vehiclePlate,
+                vehicleType: vehicleType.trim(),
+                vehiclePlate: vehiclePlate.trim().toUpperCase(),
                 document: documentDataUri,
             });
             if (result.user && result.token) {
@@ -379,20 +382,50 @@ const AccountDetailsScreen = ({
 
                                 {isTransporter && (
                                     <View className="mb-4">
-                                        <Text className="mb-2 font-bold">Vehicle type</Text>
-                                        <View className="flex-row flex-wrap gap-2">
-                                            {vehicleTypes.map(type => (
-                                                <TouchableOpacity key={type} onPress={() => setVehicleType(type)}
-                                                    accessibilityRole="radio" accessibilityState={{ selected: vehicleType === type }}
-                                                    className={vehicleType === type ? "rounded-lg bg-green-200 p-2" : "rounded-lg bg-gray-100 p-2"}>
-                                                    <Text>{type}</Text>
-                                                </TouchableOpacity>
-                                            ))}
+                                        <FormField
+                                            label="Vehicle Type"
+                                            icon="car-outline"
+                                            placeholder="e.g. Lorry, Van, Three-Wheeler"
+                                            value={vehicleType}
+                                            onChangeText={setVehicleType}
+                                            autoCapitalize="words"
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                        <View className="mb-3.5 flex-row flex-wrap gap-1.5">
+                                            {["Lorry", "Van", "Three-Wheeler", ...vehicleTypes.filter((t) => t !== "Three-Wheeler")].map((type) => {
+                                                const active = vehicleType.trim().toLowerCase() === type.toLowerCase();
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={type}
+                                                        onPress={() => setVehicleType(type)}
+                                                        activeOpacity={0.75}
+                                                        className={`rounded-full border px-2.5 py-1 ${
+                                                            active
+                                                                ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                                : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                        }`}
+                                                    >
+                                                        <Text
+                                                            className={`text-[11px] font-medium ${
+                                                                active ? "text-[#176B2C]" : "text-[#475569]"
+                                                            }`}
+                                                        >
+                                                            {type}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
                                         </View>
-                                        <Text className="mt-3 mb-2 font-bold">Vehicle number</Text>
-                                        <TextInput value={vehiclePlate} onChangeText={setVehiclePlate}
-                                            autoCapitalize="characters" maxLength={20} placeholder="WP AB-1234"
-                                            className="rounded-lg border border-gray-300 p-3" />
+
+                                        <FormField
+                                            label="Vehicle Number"
+                                            icon="pricetag-outline"
+                                            placeholder="WP AB-1234"
+                                            value={vehiclePlate}
+                                            onChangeText={setVehiclePlate}
+                                            autoCapitalize="characters"
+                                            isSmallDevice={isSmallDevice}
+                                        />
                                     </View>
                                 )}
 
