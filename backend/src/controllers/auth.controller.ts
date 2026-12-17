@@ -314,6 +314,7 @@ export const googleAuth = async (req: Request, res: Response) => {
   const idToken = normalizeText(req.body?.idToken);
   const accessToken = normalizeText(req.body?.accessToken);
   const requestedRole = req.body?.role ? normalizeRole(req.body.role) : null;
+  const isSignupIntent = normalizeText(req.body?.intent).toLowerCase() === 'signup';
 
   if (!idToken && !accessToken) {
     return res.status(400).json({
@@ -354,6 +355,14 @@ export const googleAuth = async (req: Request, res: Response) => {
         return res.status(403).json({
           success: false,
           message: 'This account is unavailable.',
+        });
+      }
+
+      if (isSignupIntent) {
+        return res.status(409).json({
+          success: false,
+          alreadyRegistered: true,
+          message: 'You have already registered with this account. Please sign in to continue.',
         });
       }
 

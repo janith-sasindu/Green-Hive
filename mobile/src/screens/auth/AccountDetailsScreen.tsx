@@ -16,7 +16,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
-import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
+import {
+    authApi,
+    extractAuthErrorMessage,
+    getHomeRouteForRole,
+    isAlreadyRegisteredError,
+} from "../../api/authApi";
+import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
+import { showAlert } from "../../utils/platformAlert";
 import { setSession } from "../../api/client";
 
 
@@ -54,6 +61,8 @@ const AccountDetailsScreen = ({
     const [vehiclePlate, setVehiclePlate] = useState("");
     const isTransporter = role.toLowerCase().includes("transporter");
     const [uploading, setUploading] = useState(false);
+    const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
+    const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
 
     const pickPhoto = async (camera: boolean) => {
         try {
@@ -147,6 +156,7 @@ const AccountDetailsScreen = ({
                     idToken: googleIdToken,
                     accessToken: googleAccessToken,
                     role: roleKey,
+                    intent: "signup",
                     fullName: fullName.trim(),
                     phone: phone.trim(),
                     vehicleType,
@@ -178,11 +188,22 @@ const AccountDetailsScreen = ({
             if (result.user && result.token) {
                 setSession(result.user, result.token);
             }
-            Alert.alert("Account created", "You can now sign in.", [
-                { text: "Sign in", onPress: () => navigation.navigate("Login") },
-            ]);
+            if (Platform.OS === "web") {
+                showAlert("Account created", "You can now sign in.");
+                navigation.navigate("Login");
+            } else {
+                Alert.alert("Account created", "You can now sign in.", [
+                    { text: "Sign in", onPress: () => navigation.navigate("Login") },
+                ]);
+            }
         } catch (err) {
-            setError(extractAuthErrorMessage(err, "Unable to create your account."));
+            const msg = extractAuthErrorMessage(err, "Unable to create your account.");
+            if (isAlreadyRegisteredError(err)) {
+                setAlreadyRegisteredMessage(msg);
+                setAlreadyRegisteredVisible(true);
+                return;
+            }
+            setError(msg);
         } finally {
             setUploading(false);
         }
@@ -500,6 +521,16 @@ const AccountDetailsScreen = ({
                     </ScrollView>
                 </KeyboardAvoidingView>
             </SafeAreaView>
+
+            <AlreadyRegisteredModal
+                visible={alreadyRegisteredVisible}
+                message={alreadyRegisteredMessage}
+                onGoToSignIn={() => {
+                    setAlreadyRegisteredVisible(false);
+                    navigation.navigate("Login");
+                }}
+                onClose={() => setAlreadyRegisteredVisible(false)}
+            />
         </View>
     );
 };

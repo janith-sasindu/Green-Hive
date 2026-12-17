@@ -519,6 +519,17 @@ async function main() {
       googleMe.json
     );
 
+    const googleSignupDuplicate = await call(baseUrl, 'POST', '/google', {
+      idToken: 'valid-google-seller',
+      role: 'Retail Seller',
+      intent: 'signup',
+    });
+    check(
+      'POST /google rejects duplicate sign-up intent with 409 alreadyRegistered',
+      googleSignupDuplicate.status === 409 && googleSignupDuplicate.json.alreadyRegistered === true,
+      googleSignupDuplicate.json
+    );
+
     const googleLoginExisting = await call(baseUrl, 'POST', '/google', {
       idToken: 'valid-google-seller',
     });

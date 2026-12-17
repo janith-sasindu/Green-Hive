@@ -67,6 +67,14 @@ export function getHomeRouteForRole(role?: string): 'FarmerHome' | 'SellerHome' 
   return 'FarmerHome';
 }
 
+export function isAlreadyRegisteredError(err: unknown): boolean {
+  if (isAxiosError(err)) {
+    const data = err.response?.data as { alreadyRegistered?: boolean } | undefined;
+    return err.response?.status === 409 || Boolean(data?.alreadyRegistered);
+  }
+  return false;
+}
+
 export function extractAuthErrorMessage(err: unknown, fallback: string): string {
   if (isAxiosError(err)) {
     const data = err.response?.data as { message?: string; error?: string } | string | undefined;
@@ -108,6 +116,7 @@ export const authApi = {
     idToken?: string;
     accessToken?: string;
     role?: string;
+    intent?: 'login' | 'signup';
     fullName?: string;
     phone?: string;
     vehicleType?: string;
