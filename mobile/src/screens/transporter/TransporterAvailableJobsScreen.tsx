@@ -1,5 +1,6 @@
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch } from "../../api/client";
+import { confirmAction, performSignOut } from "../../utils/platformAlert";
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -217,24 +218,16 @@ export const TransporterAvailableJobsScreen = ({
 
   const handleSignOut = () => {
     setShowProfileModal(false);
-    Alert.alert(
-      AVAILABLE_JOBS_ALERTS.signOut.title,
-      AVAILABLE_JOBS_ALERTS.signOut.message,
-      [
-        { text: AVAILABLE_JOBS_ALERTS.signOut.cancelButton, style: "cancel" },
-        {
-          text: AVAILABLE_JOBS_ALERTS.signOut.confirmButton,
-          style: "destructive",
-          onPress: () => {
-            if (navigation?.canGoBack && navigation.canGoBack()) {
-              navigation.goBack();
-            } else {
-              navigation?.navigate("Welcome");
-            }
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: AVAILABLE_JOBS_ALERTS.signOut.title,
+      message: AVAILABLE_JOBS_ALERTS.signOut.message,
+      confirmText: AVAILABLE_JOBS_ALERTS.signOut.confirmButton,
+      cancelText: AVAILABLE_JOBS_ALERTS.signOut.cancelButton,
+      destructive: true,
+      onConfirm: () => {
+        performSignOut(navigation, "Welcome");
+      },
+    });
   };
 
   if (submittingOfferJob) {
