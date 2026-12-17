@@ -61,6 +61,9 @@ function createInMemoryDbMock() {
     const normalized = sql.replace(/\s+/g, ' ').trim();
 
     if (normalized.startsWith('SELECT COLUMN_NAME FROM information_schema.COLUMNS')) {
+      if (normalized.includes("TABLE_NAME = 'identity_documents'")) {
+        return [[{ COLUMN_NAME: 'document_back_image_url' }], []];
+      }
       return [
         [
           { COLUMN_NAME: 'id' },
@@ -129,12 +132,13 @@ function createInMemoryDbMock() {
     }
 
     if (normalized.startsWith('INSERT INTO identity_documents')) {
-      const [user_id, document_image_url] = params;
+      const [user_id, doc_type, document_image_url, document_back_image_url] = params;
       const doc = {
         id: state.nextDocId++,
         user_id,
-        doc_type: 'National ID Card',
+        doc_type,
         document_image_url,
+        document_back_image_url,
         status: 'pending',
         rejection_reason: null,
         submitted_at: new Date(),
@@ -144,8 +148,8 @@ function createInMemoryDbMock() {
     }
 
     if (normalized.startsWith('INSERT IGNORE INTO farmer_profiles')) {
-      const [user_id, avatar_url] = params;
-      state.farmerProfiles.push({ user_id, avatar_url });
+      const [user_id, farm_location, avatar_url] = params;
+      state.farmerProfiles.push({ user_id, farm_location, avatar_url });
       return [{ affectedRows: 1 }, []];
     }
 
@@ -198,7 +202,11 @@ function createInMemoryDbMock() {
       const docs = state.identityDocuments
         .filter((d) => d.user_id === userId)
         .sort((a, b) => b.id - a.id)
-        .map((d) => ({ document_status: d.status, rejection_reason: d.rejection_reason }));
+        .map((d) => ({
+          doc_type: d.doc_type,
+          document_status: d.status,
+          rejection_reason: d.rejection_reason,
+        }));
       return [docs, []];
     }
 
@@ -344,7 +352,7 @@ async function main() {
       rolesRes.json
     );
 
-    // 2. Reject invalid image magic bytes & missing transporter vehicle details
+    // 2. Reject invalid image magic bytes, missing back photo, & missing transporter vehicle details
     const badPhotoRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Bad Photo',
       email: `bad_${suffix}@greenhive.test`,
@@ -352,9 +360,21 @@ async function main() {
       location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
-      document: INVALID_IMAGE_DATA_URI,
+      documentFront: INVALID_IMAGE_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
-    check('POST /register rejects spoofed non-PNG/JPG National ID photo', badPhotoRes.status === 400, badPhotoRes);
+    check('POST /register rejects spoofed non-PNG/JPG document photo', badPhotoRes.status === 400, badPhotoRes);
+
+    const missingBackRes = await call(baseUrl, 'POST', '/register', {
+      fullName: 'Missing Back',
+      email: `noback_${suffix}@greenhive.test`,
+      phone: '0771234567',
+      location: 'Kandy',
+      role: 'farmer',
+      password: 'Password123',
+      documentFront: VALID_PNG_DATA_URI,
+    });
+    check('POST /register rejects registration when back side photo is missing', missingBackRes.status === 400, missingBackRes);
 
     const badTransporterRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Missing Vehicle',
@@ -365,7 +385,8 @@ async function main() {
       password: 'Password123',
       vehicleType: '',
       vehiclePlate: '',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check(
       'POST /register enforces vehicle type and plate for Transporter',
@@ -381,15 +402,19 @@ async function main() {
       location: 'Nuwara Eliya',
       role: 'Farmer',
       password: 'Password123',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Farmer and returns JWT + user',
+      'POST /register creates Farmer with National ID front & back and returns JWT + user',
       regFarmer.status === 201 &&
         regFarmer.json.success &&
         Boolean(regFarmer.json.token) &&
         regFarmer.json.user?.role === 'FARMER' &&
-        regFarmer.json.user?.location === 'Nuwara Eliya',
+        regFarmer.json.user?.location === 'Nuwara Eliya' &&
+        (!mockState ||
+          (mockState.identityDocuments[0]?.doc_type === 'National ID Card' &&
+            Boolean(mockState.identityDocuments[0]?.document_back_image_url))),
       regFarmer.json
     );
 
@@ -400,10 +425,11 @@ async function main() {
       location: 'Colombo',
       role: 'Retail Seller',
       password: 'Password123',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Retail Seller and returns JWT + user',
+      'POST /register creates Retail Seller with National ID front & back and returns JWT + user',
       regSeller.status === 201 && regSeller.json.user?.role === 'SELLER' && regSeller.json.user?.location === 'Colombo',
       regSeller.json
     );
@@ -417,15 +443,18 @@ async function main() {
       password: 'Password123',
       vehicleType: 'Van',
       vehiclePlate: 'WP AB-1234',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Transporter with custom typed vehicle type and encrypted plate',
+      'POST /register creates Transporter with Driving License front & back, custom vehicle type, and encrypted plate',
       regTransporter.status === 201 &&
         regTransporter.json.user?.role === 'TRANSPORTER' &&
         regTransporter.json.user?.location === 'Kandy' &&
         (!mockState ||
-          (mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
+          (mockState.identityDocuments[2]?.doc_type === 'Driving License' &&
+            Boolean(mockState.identityDocuments[2]?.document_back_image_url) &&
+            mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
             mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
             decryptVehiclePlate(mockState.transporterProfiles[0]?.vehicle_plate) === 'WP AB-1234')),
       regTransporter.json
@@ -439,7 +468,8 @@ async function main() {
       location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check('POST /register rejects duplicate email with 409', dupRes.status === 409, dupRes.json);
 
@@ -465,9 +495,10 @@ async function main() {
 
     const meAuth = await call(baseUrl, 'GET', '/me', undefined, goodLogin.json.token);
     check(
-      'GET /me returns authenticated user and pending National ID documentStatus',
+      'GET /me returns authenticated Transporter with pending Driving License documentStatus',
       meAuth.status === 200 &&
         meAuth.json.user?.email === transporterEmail &&
+        meAuth.json.user?.documentType === 'Driving License' &&
         meAuth.json.user?.documentStatus === 'pending',
       meAuth.json
     );
@@ -500,7 +531,7 @@ async function main() {
       location: 'Galle',
     });
     check(
-      'POST /google rejects incomplete sign-up without National ID photo',
+      'POST /google rejects incomplete sign-up without front & back ID photos',
       googleMissingId.status === 400,
       googleMissingId.json
     );
@@ -511,10 +542,11 @@ async function main() {
       fullName: 'Google Seller',
       phone: '0779998877',
       location: 'Galle',
-      document: VALID_PNG_DATA_URI,
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /google registers new Retail Seller with ID details and no password',
+      'POST /google registers new Retail Seller with front & back ID details and no password',
       googleSignUp.status === 201 &&
         googleSignUp.json.isNewUser === true &&
         googleSignUp.json.user?.role === 'SELLER' &&
@@ -526,8 +558,10 @@ async function main() {
 
     const googleMe = await call(baseUrl, 'GET', '/me', undefined, googleSignUp.json.token);
     check(
-      'GET /me shows pending National ID documentStatus for Google-registered user',
-      googleMe.status === 200 && googleMe.json.user?.documentStatus === 'pending',
+      'GET /me shows pending National ID documentStatus for Google-registered seller',
+      googleMe.status === 200 &&
+        googleMe.json.user?.documentType === 'National ID Card' &&
+        googleMe.json.user?.documentStatus === 'pending',
       googleMe.json
     );
 

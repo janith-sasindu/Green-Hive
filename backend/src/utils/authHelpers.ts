@@ -188,6 +188,18 @@ export async function ensureAuthSchema(): Promise<void> {
     );
   }
 
+  const [docCols] = await pool.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'identity_documents'`
+  );
+  const docColNames = new Set(docCols.map((c) => c.COLUMN_NAME));
+  if (!docColNames.has('document_back_image_url')) {
+    await pool.query(
+      'ALTER TABLE identity_documents ADD COLUMN document_back_image_url MEDIUMTEXT DEFAULT NULL AFTER document_image_url'
+    );
+  }
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS password_resets (
       id INT AUTO_INCREMENT PRIMARY KEY,

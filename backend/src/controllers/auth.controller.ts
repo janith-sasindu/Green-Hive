@@ -110,17 +110,24 @@ interface AccountValidationParams {
   role: MarketplaceRole | null;
   vehicleType: string;
   plate: string;
-  document: string;
+  documentFront: string;
+  documentBack: string;
   password?: unknown;
   requirePassword: boolean;
 }
 
+function getVerificationDocType(role: MarketplaceRole): 'Driving License' | 'National ID Card' {
+  return role === 'transporter' ? 'Driving License' : 'National ID Card';
+}
+
 function validateRegistrationFields(params: AccountValidationParams): string | null {
-  const { name, email, phone, location, role, vehicleType, plate, document, password, requirePassword } = params;
-  const photoCheck = validateIdPhotoDataUri(document);
+  const { name, email, phone, location, role, vehicleType, plate, documentFront, documentBack, password, requirePassword } = params;
+  const frontCheck = validateIdPhotoDataUri(documentFront);
+  const backCheck = validateIdPhotoDataUri(documentBack);
   const passwordValid =
     !requirePassword ||
     (typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72);
+  const docLabel = role === 'transporter' ? 'Driving License' : 'National ID';
 
   if (
     !name ||
@@ -135,9 +142,10 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     !role ||
     !VALID_ROLES.has(role) ||
     !passwordValid ||
-    !photoCheck.valid
+    !frontCheck.valid ||
+    !backCheck.valid
   ) {
-    return 'Enter valid account details, location, and choose a JPG or PNG ID photo up to 10 MB.';
+    return `Enter valid account details, location, and upload both front and back ${docLabel} JPG/PNG photos (up to 10 MB each).`;
   }
 
   if (
@@ -152,7 +160,7 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
 
 /**
  * POST /api/auth/register
- * Registers a Farmer, Retail Seller, or Transporter with National ID verification photo.
+ * Registers a Farmer, Retail Seller, or Transporter with front & back verification documents.
  */
 export const registerAccount = async (req: Request, res: Response) => {
   const name = normalizeText(req.body?.fullName);
@@ -163,7 +171,8 @@ export const registerAccount = async (req: Request, res: Response) => {
   const password = req.body?.password;
   const vehicleType = normalizeText(req.body?.vehicleType);
   const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-  const document = normalizeText(req.body?.document);
+  const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
+  const documentBack = normalizeText(req.body?.documentBack);
 
   const validationError = validateRegistrationFields({
     name,
@@ -173,7 +182,8 @@ export const registerAccount = async (req: Request, res: Response) => {
     role,
     vehicleType,
     plate,
-    document,
+    documentFront,
+    documentBack,
     password,
     requirePassword: true,
   });
@@ -181,13 +191,15 @@ export const registerAccount = async (req: Request, res: Response) => {
   if (validationError || !role) {
     return res.status(400).json({
       success: false,
-      message: validationError || 'Enter valid account details, location, and choose a JPG or PNG ID photo up to 10 MB.',
+      message: validationError || 'Enter valid account details, location, and front & back verification photos up to 10 MB.',
     });
   }
 
   try {
+    await ensureAuthSchema();
     const hash = await bcrypt.hash(password, 12);
     const encryptedPlate = role === 'transporter' ? encryptVehiclePlate(plate) : null;
+    const docType = getVerificationDocType(role);
 
     const conn = await pool.getConnection();
     try {
@@ -200,8 +212,8 @@ export const registerAccount = async (req: Request, res: Response) => {
       const userId = result.insertId;
 
       await conn.execute(
-        "INSERT INTO identity_documents (user_id, doc_type, document_image_url) VALUES (?, 'National ID Card', ?)",
-        [userId, document]
+        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
+        [userId, docType, documentFront, documentBack]
       );
 
       await initializeRoleRecords(conn, {
@@ -405,10 +417,11 @@ export const googleAuth = async (req: Request, res: Response) => {
     const location = normalizeText(req.body?.location);
     const vehicleType = normalizeText(req.body?.vehicleType);
     const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-    const document = normalizeText(req.body?.document);
+    const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
+    const documentBack = normalizeText(req.body?.documentBack);
 
     // First step of Google Sign-Up: prompt AccountDetailsScreen (no password required)
-    if (!phone && !document) {
+    if (!phone && !documentFront && !documentBack) {
       return res.status(200).json({
         success: true,
         needsAccountDetails: true,
@@ -424,7 +437,8 @@ export const googleAuth = async (req: Request, res: Response) => {
       role: requestedRole,
       vehicleType,
       plate,
-      document,
+      documentFront,
+      documentBack,
       requirePassword: false,
     });
 
@@ -436,6 +450,7 @@ export const googleAuth = async (req: Request, res: Response) => {
     }
 
     const encryptedPlate = requestedRole === 'transporter' ? encryptVehiclePlate(plate) : null;
+    const docType = getVerificationDocType(requestedRole);
 
     const conn = await pool.getConnection();
     try {
@@ -449,8 +464,8 @@ export const googleAuth = async (req: Request, res: Response) => {
       const userId = insertResult.insertId;
 
       await conn.execute(
-        "INSERT INTO identity_documents (user_id, doc_type, document_image_url) VALUES (?, 'National ID Card', ?)",
-        [userId, document]
+        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
+        [userId, docType, documentFront, documentBack]
       );
 
       await initializeRoleRecords(conn, {
@@ -528,7 +543,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
         [userId]
       ),
       pool.execute<RowDataPacket[]>(
-        `SELECT status AS document_status, rejection_reason
+        `SELECT doc_type, status AS document_status, rejection_reason
          FROM identity_documents
          WHERE user_id = ?
          ORDER BY submitted_at DESC, id DESC
@@ -548,6 +563,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
       user: {
         ...formatAuthUser(user),
         status: user.status,
+        documentType: latestDoc?.doc_type || null,
         documentStatus: latestDoc?.document_status || null,
         rejectionReason: latestDoc?.rejection_reason || null,
       },

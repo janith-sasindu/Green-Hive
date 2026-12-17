@@ -24,6 +24,7 @@ export interface ApprovalData {
   docType: string;
   idNumber: string;
   documentImage: string;
+  documentBackImage: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedAt: string;
   submittedFull: string;
@@ -57,6 +58,7 @@ export default function ApprovalsPage() {
           docType: a.doc_type,
           idNumber: a.id_number ?? "",
           documentImage: a.document_image_url ?? '',
+          documentBackImage: a.document_back_image_url ?? '',
           status: a.status,
           submittedAt: a.submitted_at ? a.submitted_at.split('T')[0] : 'N/A',
           submittedFull: a.submitted_at ? new Date(a.submitted_at).toLocaleString() : 'N/A',
@@ -408,19 +410,35 @@ export default function ApprovalsPage() {
               <p className="text-xs font-mono text-blue-500 mt-1">{selectedDoc.idNumber}</p>
             </div>
 
-            {/* Uploaded Document Image */}
-            <div>
-              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                UPLOADED DOCUMENT
-              </p>
-              <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video shadow-xs group">
-                <img
-                  src={selectedDoc.documentImage}
-                  alt="Uploaded Document"
-                  className="w-full h-full object-cover"
-                />
+            {/* Uploaded Document Images (Front & Back) */}
+            <div className="space-y-4">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                  {selectedDoc.documentBackImage ? 'FRONT SIDE' : 'UPLOADED DOCUMENT'}
+                </p>
+                <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video shadow-xs group">
+                  <img
+                    src={selectedDoc.documentImage}
+                    alt={`${selectedDoc.docType} Front`}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
               </div>
-              <p className="text-[11px] text-slate-400 mt-2">
+              {selectedDoc.documentBackImage && (
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                    BACK SIDE
+                  </p>
+                  <div className="relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 aspect-video shadow-xs group">
+                    <img
+                      src={selectedDoc.documentBackImage}
+                      alt={`${selectedDoc.docType} Back`}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                </div>
+              )}
+              <p className="text-[11px] text-slate-400">
                 Submitted: {selectedDoc.submittedFull}
               </p>
             </div>
