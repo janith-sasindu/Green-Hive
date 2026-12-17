@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
+import { DISTRICTS } from "../../constants/districts";
 import {
     authApi,
     extractAuthErrorMessage,
@@ -52,8 +53,9 @@ const AccountDetailsScreen = ({
     const [fullName, setFullName] = useState(googleProfile?.name ?? "");
     const [email, setEmail] = useState(googleProfile?.email ?? "");
     const [phone, setPhone] = useState("");
+    const [location, setLocation] = useState("");
     const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
     const [document, setDocument] =
         useState<ImagePicker.ImagePickerAsset | null>(null);
@@ -119,6 +121,11 @@ const AccountDetailsScreen = ({
             return;
         }
 
+        if (location.trim().length < 2 || location.trim().length > 150) {
+            setError("Please enter your location (city or district).");
+            return;
+        }
+
         if (!isGoogleSignup) {
             if (!password) {
                 setError("Please enter a password.");
@@ -127,6 +134,16 @@ const AccountDetailsScreen = ({
 
             if (password.length < 8) {
                 setError("Password must contain at least 8 characters.");
+                return;
+            }
+
+            if (!confirmPassword) {
+                setError("Please re-enter your password.");
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                setError("Passwords do not match.");
                 return;
             }
         }
@@ -140,8 +157,11 @@ const AccountDetailsScreen = ({
             return;
         }
 
-        if (isTransporter && (!vehicleType || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))) {
-            setError("Choose a vehicle type and enter a valid vehicle number.");
+        if (
+            isTransporter &&
+            (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType.trim()) || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))
+        ) {
+            setError("Enter your vehicle type (e.g. Lorry, Van, Three-Wheeler) and a valid vehicle number.");
             return;
         }
 
@@ -159,8 +179,9 @@ const AccountDetailsScreen = ({
                     intent: "signup",
                     fullName: fullName.trim(),
                     phone: phone.trim(),
-                    vehicleType,
-                    vehiclePlate,
+                    location: location.trim(),
+                    vehicleType: vehicleType.trim(),
+                    vehiclePlate: vehiclePlate.trim().toUpperCase(),
                     document: documentDataUri,
                 });
                 if (result.user && result.token) {
@@ -179,10 +200,11 @@ const AccountDetailsScreen = ({
                 fullName: fullName.trim(),
                 email: email.trim(),
                 phone: phone.trim(),
+                location: location.trim(),
                 password,
                 role: roleKey,
-                vehicleType,
-                vehiclePlate,
+                vehicleType: vehicleType.trim(),
+                vehiclePlate: vehiclePlate.trim().toUpperCase(),
                 document: documentDataUri,
             });
             if (result.user && result.token) {
@@ -328,49 +350,74 @@ const AccountDetailsScreen = ({
                                     isSmallDevice={isSmallDevice}
                                 />
 
-                                {/* Password (not required for Google Sign-Up) */}
+                                {/* Location */}
+                                <FormField
+                                    label="Location / District"
+                                    icon="location-outline"
+                                    placeholder="e.g. Kandy, Nuwara Eliya, Colombo"
+                                    value={location}
+                                    onChangeText={setLocation}
+                                    autoCapitalize="words"
+                                    isSmallDevice={isSmallDevice}
+                                />
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    className="mb-3.5"
+                                    contentContainerStyle={{ gap: 6 }}
+                                >
+                                    {DISTRICTS.map((district) => {
+                                        const active = location.trim().toLowerCase() === district.toLowerCase();
+                                        return (
+                                            <TouchableOpacity
+                                                key={district}
+                                                onPress={() => setLocation(district)}
+                                                activeOpacity={0.75}
+                                                className={`rounded-full border px-2.5 py-1 ${
+                                                    active
+                                                        ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                        : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                }`}
+                                            >
+                                                <Text
+                                                    className={`text-[11px] font-medium ${
+                                                        active ? "text-[#176B2C]" : "text-[#475569]"
+                                                    }`}
+                                                >
+                                                    {district}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+
+                                {/* Password & Re-enter Password (not required for Google Sign-Up) */}
                                 {!isGoogleSignup && (
-                                <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
-                                    <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
-                                        Password
-                                    </Text>
-
-                                    <View
-                                        className={`${
-                                            isSmallDevice ? "h-[42px]" : "h-[46px]"
-                                        } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 bg-white`}
-                                    >
-                                        <Ionicons
-                                            name="lock-closed-outline"
-                                            size={isSmallDevice ? 16 : 18}
-                                            color="#94A3B8"
-                                        />
-
-                                        <TextInput
-                                            className="ml-2 flex-1 h-full text-[14px] text-[#344054]"
-                                            style={{ height: "100%" }}
+                                    <>
+                                        <FormField
+                                            label="Password"
+                                            icon="lock-closed-outline"
                                             placeholder="Create password (min 8 characters)"
-                                            placeholderTextColor="#9AA39D"
                                             value={password}
                                             onChangeText={setPassword}
-                                            secureTextEntry={!showPassword}
                                             autoCapitalize="none"
                                             autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
                                         />
 
-                                        <TouchableOpacity
-                                            onPress={() => setShowPassword(!showPassword)}
-                                            className="p-1"
-                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        >
-                                            <Ionicons
-                                                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                                                size={isSmallDevice ? 16 : 18}
-                                                color="#94A3B8"
-                                            />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
+                                        <FormField
+                                            label="Re-enter Password"
+                                            icon="lock-closed-outline"
+                                            placeholder="Re-enter your password"
+                                            value={confirmPassword}
+                                            onChangeText={setConfirmPassword}
+                                            autoCapitalize="none"
+                                            autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                    </>
                                 )}
 
                                 {/* National ID Card Required Info Box */}
@@ -385,20 +432,50 @@ const AccountDetailsScreen = ({
 
                                 {isTransporter && (
                                     <View className="mb-4">
-                                        <Text className="mb-2 font-bold">Vehicle type</Text>
-                                        <View className="flex-row flex-wrap gap-2">
-                                            {vehicleTypes.map(type => (
-                                                <TouchableOpacity key={type} onPress={() => setVehicleType(type)}
-                                                    accessibilityRole="radio" accessibilityState={{ selected: vehicleType === type }}
-                                                    className={vehicleType === type ? "rounded-lg bg-green-200 p-2" : "rounded-lg bg-gray-100 p-2"}>
-                                                    <Text>{type}</Text>
-                                                </TouchableOpacity>
-                                            ))}
+                                        <FormField
+                                            label="Vehicle Type"
+                                            icon="car-outline"
+                                            placeholder="e.g. Lorry, Van, Three-Wheeler"
+                                            value={vehicleType}
+                                            onChangeText={setVehicleType}
+                                            autoCapitalize="words"
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                        <View className="mb-3.5 flex-row flex-wrap gap-1.5">
+                                            {["Lorry", "Van", "Three-Wheeler", ...vehicleTypes.filter((t) => t !== "Three-Wheeler")].map((type) => {
+                                                const active = vehicleType.trim().toLowerCase() === type.toLowerCase();
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={type}
+                                                        onPress={() => setVehicleType(type)}
+                                                        activeOpacity={0.75}
+                                                        className={`rounded-full border px-2.5 py-1 ${
+                                                            active
+                                                                ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                                : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                        }`}
+                                                    >
+                                                        <Text
+                                                            className={`text-[11px] font-medium ${
+                                                                active ? "text-[#176B2C]" : "text-[#475569]"
+                                                            }`}
+                                                        >
+                                                            {type}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
                                         </View>
-                                        <Text className="mt-3 mb-2 font-bold">Vehicle number</Text>
-                                        <TextInput value={vehiclePlate} onChangeText={setVehiclePlate}
-                                            autoCapitalize="characters" maxLength={20} placeholder="WP AB-1234"
-                                            className="rounded-lg border border-gray-300 p-3" />
+
+                                        <FormField
+                                            label="Vehicle Number"
+                                            icon="pricetag-outline"
+                                            placeholder="WP AB-1234"
+                                            value={vehiclePlate}
+                                            onChangeText={setVehiclePlate}
+                                            autoCapitalize="characters"
+                                            isSmallDevice={isSmallDevice}
+                                        />
                                     </View>
                                 )}
 
@@ -543,8 +620,9 @@ interface FormFieldProps {
     onChangeText: (value: string) => void;
     keyboardType?: "default" | "email-address" | "phone-pad";
     autoCapitalize?: "none" | "sentences" | "words" | "characters";
-    autoComplete?: "name" | "email" | "tel";
+    autoComplete?: "name" | "email" | "tel" | "new-password";
     editable?: boolean;
+    isPassword?: boolean;
     isSmallDevice?: boolean;
 }
 
@@ -558,8 +636,11 @@ const FormField = ({
     autoCapitalize = "sentences",
     autoComplete,
     editable = true,
+    isPassword = false,
     isSmallDevice = false,
 }: FormFieldProps) => {
+    const [hidden, setHidden] = useState(true);
+
     return (
         <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
             <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
@@ -588,7 +669,22 @@ const FormField = ({
                     autoCapitalize={autoCapitalize}
                     autoComplete={autoComplete}
                     editable={editable}
+                    secureTextEntry={isPassword ? hidden : false}
                 />
+
+                {isPassword && (
+                    <TouchableOpacity
+                        onPress={() => setHidden((prev) => !prev)}
+                        className="p-1"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <Ionicons
+                            name={hidden ? "eye-outline" : "eye-off-outline"}
+                            size={isSmallDevice ? 16 : 18}
+                            color="#94A3B8"
+                        />
+                    </TouchableOpacity>
+                )}
             </View>
         </View>
     );

@@ -31,9 +31,9 @@ const FAQS = [
       "The buyer reviews your offer and can accept or reject it. You can follow the latest status from your Orders section and receive notifications when the buyer responds.",
   },
   {
-    question: "When will I receive payment for my produce?",
+    question: "How is payment tracked for my produce?",
     answer:
-      "Green Hive holds the buyer's payment until the agreed order milestone is confirmed. Payment is released according to the order status after pickup or delivery is confirmed.",
+      "Green Hive tracks order payment status by milestone in the app. Payments are settled directly with the buyer and marked completed after pickup or delivery is confirmed.",
   },
   {
     question: "How is transportation arranged?",

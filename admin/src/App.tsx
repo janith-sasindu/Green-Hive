@@ -46,7 +46,7 @@ export default function App() {
       case "Operations":
         return "Operations";
       case "Payments":
-        return "Payments & Escrow";
+        return "Payments & Settlements";
       default:
         return "Admin Dashboard";
     }

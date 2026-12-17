@@ -10,7 +10,6 @@ import {
   ROLE_OPTIONS,
   VALID_ROLES,
   VEHICLE_TYPES,
-  VEHICLE_TYPE_SET,
   ensureAuthSchema,
   formatAuthUser,
   getJwtSecret,
@@ -107,6 +106,7 @@ interface AccountValidationParams {
   name: string;
   email: string;
   phone: string;
+  location: string;
   role: MarketplaceRole | null;
   vehicleType: string;
   plate: string;
@@ -116,7 +116,7 @@ interface AccountValidationParams {
 }
 
 function validateRegistrationFields(params: AccountValidationParams): string | null {
-  const { name, email, phone, role, vehicleType, plate, document, password, requirePassword } = params;
+  const { name, email, phone, location, role, vehicleType, plate, document, password, requirePassword } = params;
   const photoCheck = validateIdPhotoDataUri(document);
   const passwordValid =
     !requirePassword ||
@@ -129,16 +129,22 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     email.length > 150 ||
     !phone ||
     phone.length > 20 ||
+    !location ||
+    location.length < 2 ||
+    location.length > 150 ||
     !role ||
     !VALID_ROLES.has(role) ||
     !passwordValid ||
     !photoCheck.valid
   ) {
-    return 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.';
+    return 'Enter valid account details, location, and choose a JPG or PNG ID photo up to 10 MB.';
   }
 
-  if (role === 'transporter' && (!VEHICLE_TYPE_SET.has(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))) {
-    return 'Choose a vehicle type and enter a valid vehicle number.';
+  if (
+    role === 'transporter' &&
+    (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))
+  ) {
+    return 'Enter your vehicle type and a valid vehicle number.';
   }
 
   return null;
@@ -152,6 +158,7 @@ export const registerAccount = async (req: Request, res: Response) => {
   const name = normalizeText(req.body?.fullName);
   const email = normalizeText(req.body?.email).toLowerCase();
   const phone = normalizeText(req.body?.phone);
+  const location = normalizeText(req.body?.location);
   const role = normalizeRole(req.body?.role);
   const password = req.body?.password;
   const vehicleType = normalizeText(req.body?.vehicleType);
@@ -162,6 +169,7 @@ export const registerAccount = async (req: Request, res: Response) => {
     name,
     email,
     phone,
+    location,
     role,
     vehicleType,
     plate,
@@ -173,7 +181,7 @@ export const registerAccount = async (req: Request, res: Response) => {
   if (validationError || !role) {
     return res.status(400).json({
       success: false,
-      message: validationError || 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.',
+      message: validationError || 'Enter valid account details, location, and choose a JPG or PNG ID photo up to 10 MB.',
     });
   }
 
@@ -186,8 +194,8 @@ export const registerAccount = async (req: Request, res: Response) => {
       await conn.beginTransaction();
 
       const [result] = await conn.execute<ResultSetHeader>(
-        'INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-        [name, email, phone, hash, role]
+        'INSERT INTO users (name, email, phone, password_hash, role, location) VALUES (?, ?, ?, ?, ?, ?)',
+        [name, email, phone, hash, role, location]
       );
       const userId = result.insertId;
 
@@ -199,6 +207,7 @@ export const registerAccount = async (req: Request, res: Response) => {
       await initializeRoleRecords(conn, {
         userId,
         role,
+        location,
         encryptedPlate,
         vehicleType,
       });
@@ -218,7 +227,7 @@ export const registerAccount = async (req: Request, res: Response) => {
           email,
           phone,
           role,
-          location: null,
+          location,
           verified: 0,
           auth_provider: 'local',
         }),
@@ -393,6 +402,7 @@ export const googleAuth = async (req: Request, res: Response) => {
 
     const fullName = normalizeText(req.body?.fullName) || googleProfile.name.slice(0, 150);
     const phone = normalizeText(req.body?.phone);
+    const location = normalizeText(req.body?.location);
     const vehicleType = normalizeText(req.body?.vehicleType);
     const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
     const document = normalizeText(req.body?.document);
@@ -410,6 +420,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       name: fullName,
       email: googleProfile.email,
       phone,
+      location,
       role: requestedRole,
       vehicleType,
       plate,
@@ -431,9 +442,9 @@ export const googleAuth = async (req: Request, res: Response) => {
       await conn.beginTransaction();
 
       const [insertResult] = await conn.execute<ResultSetHeader>(
-        `INSERT INTO users (name, email, phone, password_hash, role, google_id, auth_provider, verified, status)
-         VALUES (?, ?, ?, NULL, ?, ?, 'google', 0, 'active')`,
-        [fullName.slice(0, 150), googleProfile.email, phone, requestedRole, googleProfile.googleId]
+        `INSERT INTO users (name, email, phone, password_hash, role, location, google_id, auth_provider, verified, status)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, 'google', 0, 'active')`,
+        [fullName.slice(0, 150), googleProfile.email, phone, requestedRole, location, googleProfile.googleId]
       );
       const userId = insertResult.insertId;
 
@@ -445,6 +456,7 @@ export const googleAuth = async (req: Request, res: Response) => {
       await initializeRoleRecords(conn, {
         userId,
         role: requestedRole,
+        location,
         encryptedPlate,
         vehicleType,
         avatarUrl: googleProfile.avatarUrl,
@@ -463,7 +475,7 @@ export const googleAuth = async (req: Request, res: Response) => {
           email: googleProfile.email,
           phone,
           role: requestedRole,
-          location: null,
+          location,
           verified: 0,
           auth_provider: 'google',
         }),

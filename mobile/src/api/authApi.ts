@@ -38,6 +38,7 @@ export interface RegisterPayload {
   fullName: string;
   email: string;
   phone: string;
+  location: string;
   password: string;
   role: 'farmer' | 'seller' | 'transporter';
   vehicleType?: string;
@@ -119,6 +120,7 @@ export const authApi = {
     intent?: 'login' | 'signup';
     fullName?: string;
     phone?: string;
+    location?: string;
     vehicleType?: string;
     vehiclePlate?: string;
     document?: string;

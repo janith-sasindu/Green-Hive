@@ -46,7 +46,7 @@ export const HOME_AVAILABLE_JOBS_SECTION = {
 
 export const HOME_PAYMENT_SUMMARY_SECTION = {
   sectionTitle: "Payment Summary",
-  pendingRelease: "Pending Release",
+  pendingRelease: "Pending Settlement",
   thisMonth: "This Month",
 };
 
@@ -66,7 +66,7 @@ export const HOME_ALERTS = {
   }),
   deliveryAlreadyConfirmed: (price: string) => ({
     title: "Job Already Delivered",
-    message: `This shipment has already been delivered. Payment of ${price} has been released.`,
+    message: `This shipment has already been delivered. Payment of ${price} has been marked settled.`,
     viewDetailsButton: "View Details",
     okButton: "OK",
   }),
@@ -122,9 +122,9 @@ export const HOME_AVAILABLE_JOB_MODAL = {
   requiredDateLabel: "Required Date",
   requiredTimeLabel: "Required Time",
   specialInstructionsTitle: "Special Instructions",
-  paymentProtectedTitle: "Payment Protected",
+  paymentProtectedTitle: "Direct Settlement",
   paymentProtectedDesc:
-    "Transportation payment is held by Green Hive and released upon successful delivery confirmation.",
+    "Transportation fee settles directly upon successful delivery confirmation.",
   backButton: "Back",
   submitOfferButton: "Submit Offer",
 };

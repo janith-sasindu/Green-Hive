@@ -22,9 +22,9 @@ export const AVAILABLE_JOBS_ROUTE_MODAL = {
   requiredDateLabel: "Required Date",
   requiredTimeLabel: "Required Time",
   instructionsTitle: "Special Instructions",
-  paymentProtectedTitle: "Payment Protected",
+  paymentProtectedTitle: "Direct Settlement",
   paymentProtectedDesc:
-    "Transportation payment is held by Green Hive and released upon successful delivery confirmation.",
+    "Transportation fee settles directly upon successful delivery confirmation.",
   backButton: "Back",
   submitOfferButton: "Submit Offer",
 };

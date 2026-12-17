@@ -279,12 +279,12 @@ export const RouteSummary = ({ pickup, delivery }: { pickup: string; delivery: s
 
 export const PaymentProtectionBanner = ({ message }: { message?: string }) => (
   <View className="flex-row rounded-2xl border border-green-200 bg-green-50 p-4 dark:border-green-500/30 dark:bg-green-500/10">
-    <Text className="mr-3 text-2xl">🔒</Text>
+    <Text className="mr-3 text-2xl">📋</Text>
     <View className="flex-1">
-      <Text className="text-sm font-bold text-green-800 dark:text-green-300">Green Hive Payment Protection</Text>
+      <Text className="text-sm font-bold text-green-800 dark:text-green-300">Order &amp; Payment Tracking</Text>
       <Text className="mt-1 text-xs leading-5 text-green-700 dark:text-green-400">
         {message ??
-          'Your payments are held securely until the transaction conditions are met. Release only happens after pickup or delivery confirmation.'}
+          'Green Hive tracks your order milestones in the app. Payments are settled directly between buyer, farmer, and transporter after pickup or delivery confirmation.'}
       </Text>
     </View>
   </View>

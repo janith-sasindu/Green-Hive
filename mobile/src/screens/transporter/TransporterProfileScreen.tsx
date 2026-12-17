@@ -579,14 +579,14 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
               {profile.name}
             </Text>
 
-            {/* Vehicle Type Subtitle */}
+            {/* Vehicle Type & Location Subtitle */}
             <Text
               numberOfLines={1}
               className={`font-medium text-white/90 text-center mt-1 ${
                 isExtraSmall ? "text-xs" : "text-sm"
               }`}
             >
-              {profile.vehicleType}
+              {profile.baseLocation ? `${profile.vehicleType} · ${profile.baseLocation}` : profile.vehicleType}
             </Text>
 
             {/* Rating and Completed Jobs Row */}
@@ -737,7 +737,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
                     numberOfLines={1}
                     className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white mt-0.5"
                   >
-                    {profile.baseLocation || MOCK_TRANSPORTER_PROFILE.baseLocation}
+                    {profile.baseLocation || "Not set"}
                   </Text>
                 </View>
               </View>

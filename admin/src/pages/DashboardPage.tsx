@@ -108,9 +108,9 @@ export default function DashboardPage() {
           iconColor="text-blue-600 dark:text-blue-400"
         />
         <StatCard
-          title="Held Payments"
+          title="Pending Payments"
           value={stats.heldPayments}
-          subtext="In secure escrow"
+          subtext="Awaiting delivery settlement"
           icon={CreditCard}
           iconBgColor="bg-amber-50 dark:bg-amber-950/60"
           iconColor="text-amber-600 dark:text-amber-400"

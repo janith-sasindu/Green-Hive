@@ -171,7 +171,7 @@ export const TransportJobDetailScreen = () => {
                 steps={[
                   {
                     title: 'Transporter approved',
-                    description: 'Transportation payment held by Green Hive',
+                    description: 'Delivery fee agreed and assigned',
                     done: true,
                   },
                   {
@@ -196,7 +196,7 @@ export const TransportJobDetailScreen = () => {
         {isOpen && (
           <Text className={`mb-3 text-sm leading-5 ${ink.muted}`}>
             {pendingOffers.length > 0
-              ? 'Compare the submitted costs and approve the transporter that suits you. The cost is held by Green Hive until you confirm delivery.'
+              ? 'Compare the submitted costs and approve the transporter that suits you. The fee settles directly upon delivery confirmation.'
               : 'Transporters can see this job. You will be notified when they submit their costs.'}
           </Text>
         )}
@@ -231,10 +231,10 @@ export const TransportJobDetailScreen = () => {
           offerToApprove
             ? `${offerToApprove.transporter.name} will deliver this order for ${formatLkr(
                 offerToApprove.proposedCost,
-              )}. The amount is held by Green Hive and released only after you confirm delivery. Other offers will be declined.`
+              )}. The fee will be marked settled after you confirm delivery. Other offers will be declined.`
             : ''
         }
-        confirmLabel="Approve & Pay"
+        confirmLabel="Approve Transporter"
         onConfirm={handleApprove}
         onCancel={() => setOfferToApprove(null)}
       />

@@ -356,8 +356,8 @@ export const CheckoutScreen = () => {
           <PaymentProtectionBanner
             message={
               needsTransport
-                ? 'Your payment is held by Green Hive and released to the farmer only after the transporter confirms pickup.'
-                : 'Your payment is held by Green Hive and released to the farmer only after you confirm receipt of the goods.'
+                ? 'Your order amount is recorded in the app and settles directly with the farmer after the transporter confirms pickup.'
+                : 'Your order amount is recorded in the app and settles directly with the farmer once you confirm receipt of the goods.'
             }
           />
         </View>

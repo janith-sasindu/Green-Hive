@@ -24,8 +24,8 @@ export const NOTIFICATION_SETTINGS_CARDS = {
     description: "Alert on phone when a farmer accepts or counters your offer",
   },
   payment: {
-    title: "Payment Releases",
-    description: "Alert on phone when earnings are credited to your account",
+    title: "Payment Settlements",
+    description: "Alert on phone when delivery fees are marked settled",
   },
   soundSectionTitle: "Alert Sounds",
   sound: {

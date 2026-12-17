@@ -12,7 +12,7 @@ export interface StatusMeta {
 
 export const ORDER_STATUS: Record<Order['status'], StatusMeta> = {
   CREATED: { label: 'Awaiting Payment', tone: 'gray' },
-  PAYMENT_HELD: { label: 'Payment Held', tone: 'amber' },
+  PAYMENT_HELD: { label: 'Order Placed', tone: 'amber' },
   PICKED_UP: { label: 'In Transit', tone: 'blue' },
   DELIVERED: { label: 'Delivered', tone: 'indigo' },
   COMPLETED: { label: 'Completed', tone: 'green' },
@@ -22,14 +22,14 @@ export const ORDER_STATUS: Record<Order['status'], StatusMeta> = {
 export const PRODUCT_PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
   NOT_REQUIRED: { label: 'Not required', tone: 'gray' },
   PENDING: { label: 'Awaiting payment', tone: 'gray' },
-  HELD: { label: 'Held by Green Hive', tone: 'amber' },
+  HELD: { label: 'Pending Settlement', tone: 'amber' },
   RELEASED: { label: 'Product Paid', tone: 'green' },
 };
 
 export const TRANSPORT_PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
   NOT_REQUIRED: { label: 'Not required', tone: 'gray' },
   PENDING: { label: 'Awaiting transporter', tone: 'gray' },
-  HELD: { label: 'Held by Green Hive', tone: 'amber' },
+  HELD: { label: 'Pending Settlement', tone: 'amber' },
   RELEASED: { label: 'Transport Paid', tone: 'green' },
 };
 

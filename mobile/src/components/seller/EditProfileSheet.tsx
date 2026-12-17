@@ -19,7 +19,7 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
   const { profile, updateProfile } = useSeller();
   const [phone, setPhone] = useState(profile.phone);
   const [email, setEmail] = useState(profile.email);
-  const [district, setDistrict] = useState<string | null>(null);
+  const [location, setLocation] = useState(profile.location);
   const [districtListOpen, setDistrictListOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
@@ -28,21 +28,21 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
     if (!visible) return;
     setPhone(profile.phone);
     setEmail(profile.email);
-    // The saved location may be more specific than a district (e.g. "Colombo 07")
-    setDistrict(DISTRICTS.find((item) => item === profile.location) ?? null);
+    setLocation(profile.location || '');
     setDistrictListOpen(false);
     setShowErrors(false);
   }, [visible, profile]);
 
   const phoneError = isValidPhone(phone) ? undefined : 'Enter a valid phone number, e.g. +94 71 234 5678.';
   const emailError = isValidEmail(email) ? undefined : 'Enter a valid email address.';
+  const locationError = location.trim().length >= 2 ? undefined : 'Enter your location (city or district).';
 
   const handleSave = () => {
-    if (phoneError || emailError) {
+    if (phoneError || emailError || locationError) {
       setShowErrors(true);
       return;
     }
-    updateProfile({ phone: phone.trim(), email: email.trim(), ...(district ? { location: district } : {}) });
+    updateProfile({ phone: phone.trim(), email: email.trim(), location: location.trim() });
     onClose();
   };
 
@@ -84,19 +84,27 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
           error={showErrors ? emailError : undefined}
         />
 
-        <Text className={`mb-1.5 text-xs font-semibold ${ink.body}`}>Location</Text>
+        <FormField
+          label="Location"
+          icon="map-pin"
+          value={location}
+          onChangeText={setLocation}
+          placeholder="e.g. Colombo 07, Kandy"
+          error={showErrors ? locationError : undefined}
+        />
+
         <TouchableOpacity
           onPress={() => setDistrictListOpen((open) => !open)}
           activeOpacity={0.8}
           accessibilityRole="button"
           accessibilityLabel="Select district"
-          className="flex-row items-center rounded-xl border border-gray-200 bg-white px-3.5 py-3 dark:border-slate-600 dark:bg-slate-900"
+          className="flex-row items-center rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 dark:border-slate-600 dark:bg-slate-900"
         >
-          <Feather name="map-pin" size={18} color={theme.iconMuted} style={{ marginRight: 10 }} />
-          <Text className={`flex-1 text-base ${district ? ink.strong : ink.faint}`}>
-            {district ?? 'Select district'}
+          <Feather name="list" size={16} color={theme.iconMuted} style={{ marginRight: 8 }} />
+          <Text className={`flex-1 text-xs font-medium ${ink.body}`}>
+            Quick select a district
           </Text>
-          <Feather name={districtListOpen ? 'chevron-up' : 'chevron-down'} size={18} color={theme.iconMuted} />
+          <Feather name={districtListOpen ? 'chevron-up' : 'chevron-down'} size={16} color={theme.iconMuted} />
         </TouchableOpacity>
         {districtListOpen && (
           <ScrollView
@@ -105,12 +113,12 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
             className="mt-2 rounded-xl border border-gray-200 dark:border-slate-600"
           >
             {DISTRICTS.map((item) => {
-              const selected = item === district;
+              const selected = item.toLowerCase() === location.trim().toLowerCase();
               return (
                 <TouchableOpacity
                   key={item}
                   onPress={() => {
-                    setDistrict(item);
+                    setLocation(item);
                     setDistrictListOpen(false);
                   }}
                   accessibilityRole="button"

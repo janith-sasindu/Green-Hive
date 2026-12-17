@@ -8,19 +8,19 @@ import { PrimaryButton, ink } from './ui';
 
 const FAQS = [
   {
-    question: 'How does Green Hive payment protection work?',
+    question: 'How do Green Hive order payments work?',
     answer:
-      'When you place an order your payment is held by Green Hive instead of going straight to the farmer. It is released only when the agreed milestone is confirmed in the app.',
+      'Green Hive records your order total and tracks delivery milestones in the app. Payments are settled directly between buyer, farmer, and transporter once pickup or delivery is confirmed.',
   },
   {
-    question: 'When is the farmer paid?',
+    question: 'When is the farmer settled?',
     answer:
-      'With transportation, the product payment is released when the transporter confirms pickup. With self pickup, it is released when you confirm that you received the goods.',
+      'With transportation, the product payment milestone is marked settled when the transporter confirms pickup. With self pickup, it is marked settled when you confirm that you received the goods.',
   },
   {
-    question: 'When is the transporter paid?',
+    question: 'When is the transporter settled?',
     answer:
-      'The transportation cost is held when you approve a transporter offer and released after you confirm that the goods were delivered.',
+      'The transportation fee is agreed when you approve a transporter offer and marked settled after delivery is confirmed.',
   },
   {
     question: 'How do I arrange transportation?',

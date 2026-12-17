@@ -80,8 +80,8 @@ function createInMemoryDbMock() {
       return [{ affectedRows: 0 }, []];
     }
 
-    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role)')) {
-      const [name, email, phone, password_hash, role] = params;
+    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, location)')) {
+      const [name, email, phone, password_hash, role, location] = params;
       if (state.users.some((u) => u.email === email)) {
         const err: any = new Error('Duplicate email');
         err.code = 'ER_DUP_ENTRY';
@@ -94,7 +94,7 @@ function createInMemoryDbMock() {
         phone,
         password_hash,
         role,
-        location: null,
+        location,
         verified: 0,
         status: 'active',
         google_id: null,
@@ -104,8 +104,8 @@ function createInMemoryDbMock() {
       return [{ insertId: user.id }, []];
     }
 
-    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, google_id')) {
-      const [name, email, phone, role, google_id] = params;
+    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, location, google_id')) {
+      const [name, email, phone, role, location, google_id] = params;
       if (state.users.some((u) => u.email === email || (google_id && u.google_id === google_id))) {
         const err: any = new Error('Duplicate user');
         err.code = 'ER_DUP_ENTRY';
@@ -118,7 +118,7 @@ function createInMemoryDbMock() {
         phone,
         password_hash: null,
         role,
-        location: null,
+        location,
         verified: 0,
         status: 'active',
         google_id,
@@ -349,6 +349,7 @@ async function main() {
       fullName: 'Bad Photo',
       email: `bad_${suffix}@greenhive.test`,
       phone: '0771234567',
+      location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
       document: INVALID_IMAGE_DATA_URI,
@@ -359,6 +360,7 @@ async function main() {
       fullName: 'Missing Vehicle',
       email: transporterEmail,
       phone: '0771234567',
+      location: 'Kandy',
       role: 'transporter',
       password: 'Password123',
       vehicleType: '',
@@ -376,6 +378,7 @@ async function main() {
       fullName: 'Kamal Farmer',
       email: farmerEmail,
       phone: '0771112233',
+      location: 'Nuwara Eliya',
       role: 'Farmer',
       password: 'Password123',
       document: VALID_PNG_DATA_URI,
@@ -385,7 +388,8 @@ async function main() {
       regFarmer.status === 201 &&
         regFarmer.json.success &&
         Boolean(regFarmer.json.token) &&
-        regFarmer.json.user?.role === 'FARMER',
+        regFarmer.json.user?.role === 'FARMER' &&
+        regFarmer.json.user?.location === 'Nuwara Eliya',
       regFarmer.json
     );
 
@@ -393,13 +397,14 @@ async function main() {
       fullName: 'Amara Seller',
       email: sellerEmail,
       phone: '0774445566',
+      location: 'Colombo',
       role: 'Retail Seller',
       password: 'Password123',
       document: VALID_PNG_DATA_URI,
     });
     check(
       'POST /register creates Retail Seller and returns JWT + user',
-      regSeller.status === 201 && regSeller.json.user?.role === 'SELLER',
+      regSeller.status === 201 && regSeller.json.user?.role === 'SELLER' && regSeller.json.user?.location === 'Colombo',
       regSeller.json
     );
 
@@ -407,18 +412,21 @@ async function main() {
       fullName: 'Nimal Transporter',
       email: transporterEmail,
       phone: '0777778899',
+      location: 'Kandy',
       role: 'Transporter',
       password: 'Password123',
-      vehicleType: 'Pickup Truck',
+      vehicleType: 'Van',
       vehiclePlate: 'WP AB-1234',
       document: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Transporter with encrypted vehicle plate',
+      'POST /register creates Transporter with custom typed vehicle type and encrypted plate',
       regTransporter.status === 201 &&
         regTransporter.json.user?.role === 'TRANSPORTER' &&
+        regTransporter.json.user?.location === 'Kandy' &&
         (!mockState ||
-          (mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
+          (mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
+            mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
             decryptVehiclePlate(mockState.transporterProfiles[0]?.vehicle_plate) === 'WP AB-1234')),
       regTransporter.json
     );
@@ -428,6 +436,7 @@ async function main() {
       fullName: 'Dup Farmer',
       email: farmerEmail,
       phone: '0771112233',
+      location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
       document: VALID_PNG_DATA_URI,
@@ -488,6 +497,7 @@ async function main() {
       role: 'Retail Seller',
       fullName: 'Google Seller',
       phone: '0779998877',
+      location: 'Galle',
     });
     check(
       'POST /google rejects incomplete sign-up without National ID photo',
@@ -500,6 +510,7 @@ async function main() {
       role: 'Retail Seller',
       fullName: 'Google Seller',
       phone: '0779998877',
+      location: 'Galle',
       document: VALID_PNG_DATA_URI,
     });
     check(
@@ -508,6 +519,7 @@ async function main() {
         googleSignUp.json.isNewUser === true &&
         googleSignUp.json.user?.role === 'SELLER' &&
         googleSignUp.json.user?.phone === '0779998877' &&
+        googleSignUp.json.user?.location === 'Galle' &&
         googleSignUp.json.user?.authProvider === 'google',
       googleSignUp.json
     );
