@@ -1,4 +1,5 @@
-import { authenticatedFetch as fetch, setSession } from "../../api/client";
+import { authenticatedFetch as fetch } from "../../api/client";
+import { performSignOut, showAlert as showPlatformAlert } from "../../utils/platformAlert";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -17,7 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { useFocusEffect, CommonActions } from "@react-navigation/native";
+import { useFocusEffect } from "@react-navigation/native";
 import { SmoothScrollView } from "../../components/common/SmoothScrollView";
 import { ThemedAlertModal, ThemedAlertModalType } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
@@ -305,7 +306,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
           navigation.navigate("TransporterVehicleLicense");
         } else {
           const dialog = PROFILE_ALERTS.vehicleLicenseDialog(profile.vehicleType, profile.vehiclePlate);
-          Alert.alert(
+          showPlatformAlert(
             dialog.title,
             dialog.message
           );
@@ -315,7 +316,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
         if (navigation?.navigate) {
           navigation.navigate("TransporterHelpSupport");
         } else {
-          Alert.alert(
+          showPlatformAlert(
             PROFILE_SETTINGS_MENU.helpSupport,
             MOCK_TRANSPORTER_SUPPORT_CONTACT.message
           );
@@ -349,26 +350,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
         primaryButtonText: PROFILE_ALERTS.signOut.primaryButtonText,
         secondaryButtonText: PROFILE_ALERTS.signOut.secondaryButtonText,
         onPrimaryPress: () => {
-          setSession(null, null);
-          let rootNav = navigation;
-          while (rootNav?.getParent && rootNav.getParent()) {
-            rootNav = rootNav.getParent();
-          }
-          if (rootNav?.dispatch) {
-            rootNav.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [{ name: "Welcome" }],
-              })
-            );
-          } else if (navigation?.reset) {
-            navigation.reset({
-              index: 0,
-              routes: [{ name: "Welcome" }],
-            });
-          } else if (navigation?.navigate) {
-            navigation.navigate("Welcome");
-          }
+          performSignOut(navigation, "Welcome");
         },
         onSecondaryPress: () => {
           // Cancelled: User stays logged in

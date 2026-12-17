@@ -51,6 +51,7 @@ export interface GoogleAuthResponse {
   user?: AuthSessionUser;
   isNewUser?: boolean;
   needsRoleSelection?: boolean;
+  needsAccountDetails?: boolean;
   googleProfile?: {
     googleId: string;
     email: string;
@@ -64,6 +65,14 @@ export function getHomeRouteForRole(role?: string): 'FarmerHome' | 'SellerHome' 
   if (upper === 'SELLER') return 'SellerHome';
   if (upper === 'TRANSPORTER') return 'TransporterHome';
   return 'FarmerHome';
+}
+
+export function isAlreadyRegisteredError(err: unknown): boolean {
+  if (isAxiosError(err)) {
+    const data = err.response?.data as { alreadyRegistered?: boolean } | undefined;
+    return err.response?.status === 409 || Boolean(data?.alreadyRegistered);
+  }
+  return false;
 }
 
 export function extractAuthErrorMessage(err: unknown, fallback: string): string {
@@ -107,8 +116,16 @@ export const authApi = {
     idToken?: string;
     accessToken?: string;
     role?: string;
+    intent?: 'login' | 'signup';
+    fullName?: string;
+    phone?: string;
+    vehicleType?: string;
+    vehiclePlate?: string;
+    document?: string;
   }): Promise<GoogleAuthResponse> {
-    const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', payload);
+    const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', payload, {
+      timeout: payload.document ? 60000 : 15000,
+    });
     return data;
   },
 

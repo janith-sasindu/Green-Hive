@@ -1,4 +1,5 @@
 import { apiClient } from "../../api/client";
+import { confirmAction, showAlert } from "../../utils/platformAlert";
 import React, { useState, useEffect } from "react";
 import {
   Image, View, Text, TouchableOpacity,
@@ -79,11 +80,11 @@ export const FarmerProfileScreen = ({
     try {
       const { data } = await apiClient.get("/farmer/profile/" + user.id);
       const { bank_name, account_number, bank_verified } = data.farmer;
-      Alert.alert("Bank & Payment Details", bank_name && account_number
-        ? bank_name + " ? Account ending " + account_number.slice(-4) + " ? " + (bank_verified ? "Verified" : "Pending")
+      showAlert("Bank & Payment Details", bank_name && account_number
+        ? bank_name + " • Account ending " + account_number.slice(-4) + " • " + (bank_verified ? "Verified" : "Pending")
         : "No bank details on file.");
     } catch {
-      Alert.alert("Unable to load bank details", "Check your connection and try again.");
+      showAlert("Unable to load bank details", "Check your connection and try again.");
     }
   };
   const [editProfileVisible, setEditProfileVisible] = useState(false);
@@ -193,10 +194,14 @@ export const FarmerProfileScreen = ({
   };
 
   const handleSignOut = () => {
-    Alert.alert("Sign Out", "Are you sure you want to log out of your farmer account?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Sign Out", style: "destructive", onPress: onLogout },
-    ]);
+    confirmAction({
+      title: "Sign Out",
+      message: "Are you sure you want to log out of your farmer account?",
+      confirmText: "Sign Out",
+      cancelText: "Cancel",
+      destructive: true,
+      onConfirm: onLogout,
+    });
   };
 
   const contactRows = [

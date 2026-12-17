@@ -1,4 +1,5 @@
 import { authenticatedFetch as fetch } from "../../api/client";
+import { performSignOut } from "../../utils/platformAlert";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -150,11 +151,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
       secondaryButtonText: OFFER_SUBMITTED_ALERTS.logOut.secondaryButton,
       onPrimaryPress: () => {
         setAlertConfig(null);
-        if (navigation?.canGoBack && navigation.canGoBack()) {
-          navigation.goBack();
-        } else {
-          navigation?.navigate("Welcome");
-        }
+        performSignOut(navigation, "Welcome");
       },
       onSecondaryPress: () => {
         setAlertConfig(null);

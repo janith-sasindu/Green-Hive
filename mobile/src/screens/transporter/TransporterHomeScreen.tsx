@@ -1,5 +1,6 @@
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
-import { authenticatedFetch as fetch, setSession } from "../../api/client";
+import { authenticatedFetch as fetch } from "../../api/client";
+import { confirmAction, performSignOut } from "../../utils/platformAlert";
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -278,36 +279,17 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
   };
 
   const handleSignOut = () => {
-    Alert.alert(HOME_ALERTS.signOut.title, HOME_ALERTS.signOut.message, [
-      { text: HOME_ALERTS.signOut.cancelButton, style: "cancel" },
-      {
-        text: HOME_ALERTS.signOut.signOutButton,
-        style: "destructive",
-        onPress: () => {
-          setShowProfileModal(false);
-          setSession(null, null);
-          let rootNav = navigation;
-          while (rootNav?.getParent && rootNav.getParent()) {
-            rootNav = rootNav.getParent();
-          }
-          if (rootNav?.dispatch) {
-            rootNav.dispatch(
-              CommonActions.reset({
-                index: 0,
-                routes: [{ name: "Welcome" }],
-              })
-            );
-          } else if (navigation?.reset) {
-            navigation.reset({
-              index: 0,
-              routes: [{ name: "Welcome" }],
-            });
-          } else if (navigation?.navigate) {
-            navigation.navigate("Welcome");
-          }
-        },
+    confirmAction({
+      title: HOME_ALERTS.signOut.title,
+      message: HOME_ALERTS.signOut.message,
+      confirmText: HOME_ALERTS.signOut.signOutButton,
+      cancelText: HOME_ALERTS.signOut.cancelButton,
+      destructive: true,
+      onConfirm: () => {
+        setShowProfileModal(false);
+        performSignOut(navigation, "Welcome");
       },
-    ]);
+    });
   };
 
   if (activeTab === "jobs") {

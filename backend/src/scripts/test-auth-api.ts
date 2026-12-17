@@ -105,7 +105,7 @@ function createInMemoryDbMock() {
     }
 
     if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, google_id')) {
-      const [name, email, role, google_id] = params;
+      const [name, email, phone, role, google_id] = params;
       if (state.users.some((u) => u.email === email || (google_id && u.google_id === google_id))) {
         const err: any = new Error('Duplicate user');
         err.code = 'ER_DUP_ENTRY';
@@ -115,7 +115,7 @@ function createInMemoryDbMock() {
         id: state.nextUserId++,
         name,
         email,
-        phone: null,
+        phone,
         password_hash: null,
         role,
         location: null,
@@ -471,17 +471,63 @@ async function main() {
       googleNeedsRole.json
     );
 
-    const googleSignUp = await call(baseUrl, 'POST', '/google', {
+    const googleNeedsDetails = await call(baseUrl, 'POST', '/google', {
       idToken: 'valid-google-seller',
       role: 'Retail Seller',
     });
     check(
-      'POST /google registers new Retail Seller when role is supplied',
+      'POST /google prompts Account Details form when new user only sends role',
+      googleNeedsDetails.status === 200 &&
+        googleNeedsDetails.json.needsAccountDetails === true &&
+        googleNeedsDetails.json.googleProfile?.email === 'google_seller_test@example.com',
+      googleNeedsDetails.json
+    );
+
+    const googleMissingId = await call(baseUrl, 'POST', '/google', {
+      idToken: 'valid-google-seller',
+      role: 'Retail Seller',
+      fullName: 'Google Seller',
+      phone: '0779998877',
+    });
+    check(
+      'POST /google rejects incomplete sign-up without National ID photo',
+      googleMissingId.status === 400,
+      googleMissingId.json
+    );
+
+    const googleSignUp = await call(baseUrl, 'POST', '/google', {
+      idToken: 'valid-google-seller',
+      role: 'Retail Seller',
+      fullName: 'Google Seller',
+      phone: '0779998877',
+      document: VALID_PNG_DATA_URI,
+    });
+    check(
+      'POST /google registers new Retail Seller with ID details and no password',
       googleSignUp.status === 201 &&
         googleSignUp.json.isNewUser === true &&
         googleSignUp.json.user?.role === 'SELLER' &&
+        googleSignUp.json.user?.phone === '0779998877' &&
         googleSignUp.json.user?.authProvider === 'google',
       googleSignUp.json
+    );
+
+    const googleMe = await call(baseUrl, 'GET', '/me', undefined, googleSignUp.json.token);
+    check(
+      'GET /me shows pending National ID documentStatus for Google-registered user',
+      googleMe.status === 200 && googleMe.json.user?.documentStatus === 'pending',
+      googleMe.json
+    );
+
+    const googleSignupDuplicate = await call(baseUrl, 'POST', '/google', {
+      idToken: 'valid-google-seller',
+      role: 'Retail Seller',
+      intent: 'signup',
+    });
+    check(
+      'POST /google rejects duplicate sign-up intent with 409 alreadyRegistered',
+      googleSignupDuplicate.status === 409 && googleSignupDuplicate.json.alreadyRegistered === true,
+      googleSignupDuplicate.json
     );
 
     const googleLoginExisting = await call(baseUrl, 'POST', '/google', {

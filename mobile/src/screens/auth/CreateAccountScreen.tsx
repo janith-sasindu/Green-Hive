@@ -12,7 +12,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { setSession } from "../../api/client";
-import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
+import {
+    authApi,
+    extractAuthErrorMessage,
+    getHomeRouteForRole,
+    isAlreadyRegisteredError,
+} from "../../api/authApi";
+import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
 import { showAuthAlert, useGoogleAuth } from "../../hooks/useGoogleAuth";
 
 interface CreateAccountScreenProps {
@@ -44,6 +50,8 @@ const CreateAccountScreen = ({
     const roleInfo = getRoleInfo(role);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [googleError, setGoogleError] = useState("");
+    const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
+    const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
 
     const completeGoogleSignUp = async (tokens: { idToken?: string; accessToken?: string }) => {
         setGoogleError("");
@@ -53,7 +61,18 @@ const CreateAccountScreen = ({
                 idToken: tokens.idToken,
                 accessToken: tokens.accessToken,
                 role,
+                intent: "signup",
             });
+            if (res.needsAccountDetails) {
+                navigation.navigate("AccountDetailsScreen", {
+                    role,
+                    isGoogleSignup: true,
+                    googleIdToken: tokens.idToken,
+                    googleAccessToken: tokens.accessToken,
+                    googleProfile: res.googleProfile,
+                });
+                return;
+            }
             if (res.user && res.token) {
                 setSession(res.user, res.token);
                 navigation.reset({
@@ -63,6 +82,11 @@ const CreateAccountScreen = ({
             }
         } catch (err) {
             const msg = extractAuthErrorMessage(err, "Unable to sign up with Google.");
+            if (isAlreadyRegisteredError(err)) {
+                setAlreadyRegisteredMessage(msg);
+                setAlreadyRegisteredVisible(true);
+                return;
+            }
             setGoogleError(msg);
             showAuthAlert("Google Sign-Up Failed", msg);
         } finally {
@@ -309,6 +333,16 @@ const CreateAccountScreen = ({
                     </View>
                 </ScrollView>
             </SafeAreaView>
+
+            <AlreadyRegisteredModal
+                visible={alreadyRegisteredVisible}
+                message={alreadyRegisteredMessage}
+                onGoToSignIn={() => {
+                    setAlreadyRegisteredVisible(false);
+                    navigation.navigate("Login");
+                }}
+                onClose={() => setAlreadyRegisteredVisible(false)}
+            />
         </View>
     );
 };

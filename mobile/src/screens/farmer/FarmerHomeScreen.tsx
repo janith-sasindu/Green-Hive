@@ -1,5 +1,6 @@
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { apiErrorMessage } from "../../api/client";
+import { confirmAction, performSignOut, showAlert } from "../../utils/platformAlert";
 import React, { useState, useCallback } from "react";
 import {
   View,
@@ -100,23 +101,26 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   };
 
   const removeProduct = (id: string, name: string) => {
-    Alert.alert("Remove listing?", name + " will be hidden from the marketplace. Existing orders stay available.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: async () => {
+    confirmAction({
+      title: "Remove listing?",
+      message: name + " will be hidden from the marketplace. Existing orders stay available.",
+      confirmText: "Remove",
+      cancelText: "Cancel",
+      destructive: true,
+      onConfirm: async () => {
         try {
           await apiClient.delete("/farmer/products/" + id);
           setProducts(current => current.filter(product => product.id !== id));
           await loadDashboard();
         } catch {
-          Alert.alert("Unable to remove listing", "Check your connection and try again.");
+          showAlert("Unable to remove listing", "Check your connection and try again.");
         }
-      } },
-    ]);
+      },
+    });
   };
 
   const handleLogout = () => {
-    setSession(null, null);
-    navigation?.reset({ index: 0, routes: [{ name: "Login" }] });
+    performSignOut(navigation, "Login");
   };
 
   // ── Theme token map ──────────────────────────────────────────────────────────

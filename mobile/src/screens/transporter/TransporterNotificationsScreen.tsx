@@ -1,4 +1,5 @@
 import { authenticatedFetch as fetch } from "../../api/client";
+import { confirmAction, performSignOut } from "../../utils/platformAlert";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -218,24 +219,16 @@ export const TransporterNotificationsScreen = ({
 
   const handleSignOut = () => {
     setShowProfileModal(false);
-    Alert.alert(
-      NOTIFICATIONS_ALERTS.signOut.title,
-      NOTIFICATIONS_ALERTS.signOut.message,
-      [
-        { text: NOTIFICATIONS_ALERTS.signOut.cancelButton, style: "cancel" },
-        {
-          text: NOTIFICATIONS_ALERTS.signOut.confirmButton,
-          style: "destructive",
-          onPress: () => {
-            if (navigation?.canGoBack && navigation.canGoBack()) {
-              navigation.goBack();
-            } else {
-              navigation?.navigate?.("Welcome");
-            }
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: NOTIFICATIONS_ALERTS.signOut.title,
+      message: NOTIFICATIONS_ALERTS.signOut.message,
+      confirmText: NOTIFICATIONS_ALERTS.signOut.confirmButton,
+      cancelText: NOTIFICATIONS_ALERTS.signOut.cancelButton,
+      destructive: true,
+      onConfirm: () => {
+        performSignOut(navigation, "Welcome");
+      },
+    });
   };
 
   return (

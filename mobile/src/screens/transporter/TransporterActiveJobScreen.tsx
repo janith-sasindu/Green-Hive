@@ -1,4 +1,5 @@
 import { authenticatedFetch as fetch } from "../../api/client";
+import { performSignOut } from "../../utils/platformAlert";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
@@ -311,11 +312,7 @@ export const TransporterActiveJobScreen: React.FC<
         primaryButtonText: ACTIVE_JOB_ALERTS.signOut.primaryButtonText,
         secondaryButtonText: ACTIVE_JOB_ALERTS.signOut.secondaryButtonText,
         onPrimaryPress: () => {
-          if (navigation?.canGoBack && navigation.canGoBack()) {
-            navigation.goBack();
-          } else {
-            navigation?.navigate?.("Welcome");
-          }
+          performSignOut(navigation, "Welcome");
         },
       }
     );

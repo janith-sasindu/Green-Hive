@@ -16,7 +16,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
-import { authApi, extractAuthErrorMessage } from "../../api/authApi";
+import {
+    authApi,
+    extractAuthErrorMessage,
+    getHomeRouteForRole,
+    isAlreadyRegisteredError,
+} from "../../api/authApi";
+import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
+import { showAlert } from "../../utils/platformAlert";
 import { setSession } from "../../api/client";
 
 
@@ -35,9 +42,15 @@ const AccountDetailsScreen = ({
     const isSmallDevice = screenHeight < 700 || screenWidth < 380;
 
     const role = route?.params?.role ?? "Farmer";
+    const isGoogleSignup = Boolean(route?.params?.isGoogleSignup);
+    const googleIdToken = route?.params?.googleIdToken as string | undefined;
+    const googleAccessToken = route?.params?.googleAccessToken as string | undefined;
+    const googleProfile = route?.params?.googleProfile as
+        | { name?: string; email?: string; avatarUrl?: string | null }
+        | undefined;
 
-    const [fullName, setFullName] = useState("");
-    const [email, setEmail] = useState("");
+    const [fullName, setFullName] = useState(googleProfile?.name ?? "");
+    const [email, setEmail] = useState(googleProfile?.email ?? "");
     const [phone, setPhone] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -48,6 +61,8 @@ const AccountDetailsScreen = ({
     const [vehiclePlate, setVehiclePlate] = useState("");
     const isTransporter = role.toLowerCase().includes("transporter");
     const [uploading, setUploading] = useState(false);
+    const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
+    const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
 
     const pickPhoto = async (camera: boolean) => {
         try {
@@ -69,11 +84,17 @@ const AccountDetailsScreen = ({
         }
     };
 
-    const handleUploadDocument = () => Alert.alert("National ID photo", "Choose a photo source.", [
-        { text: "Camera", onPress: () => void pickPhoto(true) },
-        { text: "Photo library", onPress: () => void pickPhoto(false) },
-        { text: "Cancel", style: "cancel" },
-    ]);
+    const handleUploadDocument = () => {
+        if (Platform.OS === "web") {
+            void pickPhoto(false);
+            return;
+        }
+        Alert.alert("National ID photo", "Choose a photo source.", [
+            { text: "Camera", onPress: () => void pickPhoto(true) },
+            { text: "Photo library", onPress: () => void pickPhoto(false) },
+            { text: "Cancel", style: "cancel" },
+        ]);
+    };
 
     const handleContinue = async () => {
         setError("");
@@ -98,14 +119,16 @@ const AccountDetailsScreen = ({
             return;
         }
 
-        if (!password) {
-            setError("Please enter a password.");
-            return;
-        }
+        if (!isGoogleSignup) {
+            if (!password) {
+                setError("Please enter a password.");
+                return;
+            }
 
-        if (password.length < 8) {
-            setError("Password must contain at least 8 characters.");
-            return;
+            if (password.length < 8) {
+                setError("Password must contain at least 8 characters.");
+                return;
+            }
         }
 
         if (!document) {
@@ -126,6 +149,32 @@ const AccountDetailsScreen = ({
         try {
             const roleKey = isTransporter ? "transporter" : role.toLowerCase().includes("seller") ? "seller" : "farmer";
             const format = document.base64?.startsWith("iVBOR") ? "png" : "jpeg";
+            const documentDataUri = "data:image/" + format + ";base64," + document.base64;
+
+            if (isGoogleSignup) {
+                const result = await authApi.googleAuth({
+                    idToken: googleIdToken,
+                    accessToken: googleAccessToken,
+                    role: roleKey,
+                    intent: "signup",
+                    fullName: fullName.trim(),
+                    phone: phone.trim(),
+                    vehicleType,
+                    vehiclePlate,
+                    document: documentDataUri,
+                });
+                if (result.user && result.token) {
+                    setSession(result.user, result.token);
+                    navigation.reset({
+                        index: 0,
+                        routes: [{ name: getHomeRouteForRole(result.user.role) }],
+                    });
+                    return;
+                }
+                setError("Unable to complete Google registration. Please try again.");
+                return;
+            }
+
             const result = await authApi.register({
                 fullName: fullName.trim(),
                 email: email.trim(),
@@ -134,16 +183,27 @@ const AccountDetailsScreen = ({
                 role: roleKey,
                 vehicleType,
                 vehiclePlate,
-                document: 'data:image/' + format + ';base64,' + document.base64,
+                document: documentDataUri,
             });
             if (result.user && result.token) {
                 setSession(result.user, result.token);
             }
-            Alert.alert("Account created", "You can now sign in.", [
-                { text: "Sign in", onPress: () => navigation.navigate("Login") },
-            ]);
+            if (Platform.OS === "web") {
+                showAlert("Account created", "You can now sign in.");
+                navigation.navigate("Login");
+            } else {
+                Alert.alert("Account created", "You can now sign in.", [
+                    { text: "Sign in", onPress: () => navigation.navigate("Login") },
+                ]);
+            }
         } catch (err) {
-            setError(extractAuthErrorMessage(err, "Unable to create your account."));
+            const msg = extractAuthErrorMessage(err, "Unable to create your account.");
+            if (isAlreadyRegisteredError(err)) {
+                setAlreadyRegisteredMessage(msg);
+                setAlreadyRegisteredVisible(true);
+                return;
+            }
+            setError(msg);
         } finally {
             setUploading(false);
         }
@@ -221,6 +281,15 @@ const AccountDetailsScreen = ({
                                 }`}
                                 style={{ maxWidth: 440 }}
                             >
+                                {isGoogleSignup && (
+                                    <View className="mb-4 flex-row items-start rounded-[12px] border border-[#BBF7D0] bg-[#F0FDF4] p-3">
+                                        <Ionicons name="logo-google" size={16} color="#166534" style={{ marginTop: 2 }} />
+                                        <Text className="ml-2 flex-1 text-[12px] leading-[17px] text-[#166534]">
+                                            Google account verified. No password is needed—just complete your details and upload your National ID.
+                                        </Text>
+                                    </View>
+                                )}
+
                                 {/* Full Name */}
                                 <FormField
                                     label="Full Name"
@@ -243,6 +312,7 @@ const AccountDetailsScreen = ({
                                     keyboardType="email-address"
                                     autoCapitalize="none"
                                     autoComplete="email"
+                                    editable={!isGoogleSignup}
                                     isSmallDevice={isSmallDevice}
                                 />
 
@@ -258,7 +328,8 @@ const AccountDetailsScreen = ({
                                     isSmallDevice={isSmallDevice}
                                 />
 
-                                {/* Password */}
+                                {/* Password (not required for Google Sign-Up) */}
+                                {!isGoogleSignup && (
                                 <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
                                     <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
                                         Password
@@ -300,6 +371,7 @@ const AccountDetailsScreen = ({
                                         </TouchableOpacity>
                                     </View>
                                 </View>
+                                )}
 
                                 {/* National ID Card Required Info Box */}
                                 <View className="mb-4 rounded-[12px] border border-[#BFDBFE] bg-[#EFF6FF] p-3.5">
@@ -449,6 +521,16 @@ const AccountDetailsScreen = ({
                     </ScrollView>
                 </KeyboardAvoidingView>
             </SafeAreaView>
+
+            <AlreadyRegisteredModal
+                visible={alreadyRegisteredVisible}
+                message={alreadyRegisteredMessage}
+                onGoToSignIn={() => {
+                    setAlreadyRegisteredVisible(false);
+                    navigation.navigate("Login");
+                }}
+                onClose={() => setAlreadyRegisteredVisible(false)}
+            />
         </View>
     );
 };
@@ -462,6 +544,7 @@ interface FormFieldProps {
     keyboardType?: "default" | "email-address" | "phone-pad";
     autoCapitalize?: "none" | "sentences" | "words" | "characters";
     autoComplete?: "name" | "email" | "tel";
+    editable?: boolean;
     isSmallDevice?: boolean;
 }
 
@@ -474,6 +557,7 @@ const FormField = ({
     keyboardType = "default",
     autoCapitalize = "sentences",
     autoComplete,
+    editable = true,
     isSmallDevice = false,
 }: FormFieldProps) => {
     return (
@@ -485,12 +569,16 @@ const FormField = ({
             <View
                 className={`${
                     isSmallDevice ? "h-[42px]" : "h-[46px]"
-                } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 bg-white`}
+                } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 ${
+                    editable ? "bg-white" : "bg-[#F3F4F6]"
+                }`}
             >
                 <Ionicons name={icon} size={isSmallDevice ? 16 : 18} color="#94A3B8" />
 
                 <TextInput
-                    className="ml-2 flex-1 h-full text-[14px] text-[#344054]"
+                    className={`ml-2 flex-1 h-full text-[14px] ${
+                        editable ? "text-[#344054]" : "text-[#6B7280]"
+                    }`}
                     style={{ height: "100%" }}
                     placeholder={placeholder}
                     placeholderTextColor="#9AA39D"
@@ -499,6 +587,7 @@ const FormField = ({
                     keyboardType={keyboardType}
                     autoCapitalize={autoCapitalize}
                     autoComplete={autoComplete}
+                    editable={editable}
                 />
             </View>
         </View>
