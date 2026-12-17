@@ -20,8 +20,8 @@ router.post("/register", json({ limit: "15mb" }), registerAccount);
 // Email + Password Login
 router.post("/login", json(), loginAccount);
 
-// Google Sign-In & Sign-Up
-router.post("/google", json(), googleAuth);
+// Google Sign-In & Sign-Up (supports up to 10 MB National ID photo when completing signup)
+router.post("/google", json({ limit: "15mb" }), googleAuth);
 
 // Current Authenticated Session
 router.get("/me", getCurrentUser);
