@@ -82,8 +82,13 @@ export default function UsersPage() {
   });
 
   // 2. Handle Add User Submission to Backend Database
-  const handleAddUser = async (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const password = new FormData(e.currentTarget).get('password');
+    if (typeof password !== 'string' || password.trim().length < 8 || new TextEncoder().encode(password).length > 72) {
+      alert('Use at least 8 characters excluding surrounding spaces and at most 72 bytes.');
+      return;
+    }
     if (!newUser.name.trim() || !newUser.email.trim()) return;
     if (!isValidEmail(newUser.email)) {
       alert(EMAIL_VALIDATION_MESSAGE);
@@ -95,6 +100,7 @@ export default function UsersPage() {
       const res = await createUser({
         name: newUser.name,
         email: newUser.email,
+        password,
         phone: newUser.phone,
         location: newUser.location,
         role: newUser.role,
@@ -316,7 +322,7 @@ export default function UsersPage() {
       {/* Add User Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-2xl relative space-y-5 animate-in fade-in zoom-in-95 duration-150 border border-slate-100 dark:border-slate-800">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl relative space-y-5 animate-in fade-in zoom-in-95 duration-150 border border-slate-100 dark:border-slate-800">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <h3 className="text-lg font-bold text-slate-800 dark:text-white">
@@ -356,6 +362,23 @@ export default function UsersPage() {
                   placeholder="user@example.com"
                   value={newUser.email}
                   onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 placeholder:text-slate-400"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="new-user-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
+                  Password
+                </label>
+                <input
+                  id="new-user-password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  maxLength={72}
+                  placeholder="At least 8 characters"
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 placeholder:text-slate-400"
                 />
               </div>
