@@ -414,9 +414,11 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                         isSmallDevice ? "h-[44px]" : "h-[48px]"
                                     }`}
                                 >
-                                    <Text className="mr-2.5 text-[22px] font-bold text-[#4285F4]">
-                                        G
-                                    </Text>
+                                    <Image
+                                        source={require("../../../google-logo.png")}
+                                        style={{ width: 20, height: 20, marginRight: 10 }}
+                                        resizeMode="contain"
+                                    />
 
                                     <Text className="text-[15px] font-medium text-[#475467]">
                                         {googleLoading ? "Connecting Google..." : "Continue with Google"}

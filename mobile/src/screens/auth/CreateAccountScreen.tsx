@@ -235,10 +235,10 @@ const CreateAccountScreen = ({
                             >
                                 {/* Google Icon Circle */}
                                 <View className="mr-3.5 h-12 w-12 items-center justify-center rounded-full border border-gray-100 bg-white">
-                                    <Ionicons
-                                        name="logo-google"
-                                        size={22}
-                                        color="#EA4335"
+                                    <Image
+                                        source={require("../../../google-logo.png")}
+                                        style={{ width: 22, height: 22 }}
+                                        resizeMode="contain"
                                     />
                                 </View>
 
