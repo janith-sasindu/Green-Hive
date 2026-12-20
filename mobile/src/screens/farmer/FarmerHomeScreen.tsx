@@ -192,7 +192,9 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             <View className="flex-row items-center">
               <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
                 <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
-                <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+                {notifications.some(item => !item.is_read) && (
+                  <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+                )}
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
                 <Text className="text-white font-bold text-base">{avatarLetter}</Text>
@@ -217,7 +219,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             <View className="mx-4 mt-2 rounded-[24px] overflow-hidden relative" style={{ backgroundColor: "#166534", elevation: 3, shadowColor: "#166534", shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
               <View className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/5" />
               <View className="absolute right-12 -bottom-12 h-36 w-36 rounded-full bg-white/5" />
-              <View className="flex-row items-center px-4 pt-4">
+              <View className="flex-row items-center px-4 py-4">
                 <View className="h-14 w-14 rounded-2xl bg-[#28813F] items-center justify-center mr-3.5 border border-white/10">
                   <Text className="text-2xl font-bold text-white">{avatarLetter}</Text>
                 </View>
@@ -232,10 +234,6 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
                   </View>
                 </View>
               </View>
-              <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} activeOpacity={0.8} className="my-3.5 ml-5 self-start flex-row items-center rounded-full bg-[#125324]/90 px-3.5 py-1.5 border border-white/10">
-                <Text className="text-xs mr-1.5">🔔</Text>
-                <Text className="text-xs font-semibold text-[#DCFCE7]">{notifications.filter(item => !item.is_read).length} new notifications</Text>
-              </TouchableOpacity>
             </View>
 
             {/* Stats Grid */}
