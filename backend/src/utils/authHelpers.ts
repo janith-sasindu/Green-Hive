@@ -113,22 +113,6 @@ export const normalizeRole = (rawRole: unknown): MarketplaceRole | null => {
   return null;
 };
 
-export function validateIdPhotoDataUri(document: string): { valid: boolean; byteLength: number } {
-  const match = /^data:image\/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(document);
-  if (!match) return { valid: false, byteLength: 0 };
-
-  const bytes = Buffer.from(match[2], 'base64');
-  const validImage =
-    match[1] === 'jpeg'
-      ? bytes.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))
-      : bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
-
-  return {
-    valid: validImage && bytes.length > 0 && bytes.length <= 10 * 1024 * 1024,
-    byteLength: bytes.length,
-  };
-}
-
 export function getJwtSecret(): string | null {
   return process.env.JWT_SECRET || null;
 }
@@ -250,17 +234,8 @@ export async function ensureAuthSchema(): Promise<void> {
     );
   }
 
-  const [docCols] = await pool.query<RowDataPacket[]>(
-    `SELECT COLUMN_NAME
-     FROM information_schema.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'identity_documents'`
-  );
-  const docColNames = new Set(docCols.map((c) => c.COLUMN_NAME));
-  if (!docColNames.has('document_back_image_url')) {
-    await pool.query(
-      'ALTER TABLE identity_documents ADD COLUMN document_back_image_url MEDIUMTEXT DEFAULT NULL AFTER document_image_url'
-    );
-  }
+  await pool.query('ALTER TABLE users MODIFY COLUMN verified TINYINT(1) DEFAULT 1');
+  await pool.query('DROP TABLE IF EXISTS identity_documents');
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS password_resets (

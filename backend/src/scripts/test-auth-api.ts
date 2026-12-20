@@ -1,7 +1,7 @@
 /**
  * End-to-end verification of the Auth API covering all 5 auth screens:
  * - GET  /api/auth/roles
- * - POST /api/auth/register (Farmer, Retail Seller, Transporter + ID photo validation)
+ * - POST /api/auth/register (Farmer, Retail Seller, Transporter registration)
  * - POST /api/auth/login
  * - POST /api/auth/google (Login, Sign-Up with Role, and needsRoleSelection)
  * - GET  /api/auth/me
@@ -20,12 +20,6 @@ import { decryptVehiclePlate } from '../config/vehiclePlate';
 
 dotenv.config();
 
-// Minimal valid 1x1 PNG binary (passes PNG magic bytes check 89 50 4E 47 0D 0A 1A 0A)
-const VALID_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-const VALID_PNG_DATA_URI = `data:image/png;base64,${VALID_PNG_BASE64}`;
-const INVALID_IMAGE_DATA_URI = `data:image/png;base64,${Buffer.from('not-a-png').toString('base64')}`;
-
 let failures = 0;
 function check(label: string, condition: boolean, detail?: unknown) {
   console.log(`${condition ? '✅' : '❌'} ${label}${condition ? '' : ` -> ${JSON.stringify(detail)}`}`);
@@ -34,10 +28,8 @@ function check(label: string, condition: boolean, detail?: unknown) {
 
 interface MockState {
   nextUserId: number;
-  nextDocId: number;
   nextResetId: number;
   users: any[];
-  identityDocuments: any[];
   farmerProfiles: any[];
   sellerProfiles: any[];
   transporterProfiles: any[];
@@ -47,10 +39,8 @@ interface MockState {
 function createInMemoryDbMock() {
   const state: MockState = {
     nextUserId: 1,
-    nextDocId: 1,
     nextResetId: 1,
     users: [],
-    identityDocuments: [],
     farmerProfiles: [],
     sellerProfiles: [],
     transporterProfiles: [],
@@ -61,9 +51,6 @@ function createInMemoryDbMock() {
     const normalized = sql.replace(/\s+/g, ' ').trim();
 
     if (normalized.startsWith('SELECT COLUMN_NAME FROM information_schema.COLUMNS')) {
-      if (normalized.includes("TABLE_NAME = 'identity_documents'")) {
-        return [[{ COLUMN_NAME: 'document_back_image_url' }], []];
-      }
       return [
         [
           { COLUMN_NAME: 'id' },
@@ -79,11 +66,15 @@ function createInMemoryDbMock() {
       ];
     }
 
-    if (normalized.startsWith('CREATE TABLE IF NOT EXISTS password_resets')) {
+    if (
+      normalized.startsWith('ALTER TABLE users') ||
+      normalized.startsWith('DROP TABLE IF EXISTS identity_documents') ||
+      normalized.startsWith('CREATE TABLE IF NOT EXISTS password_resets')
+    ) {
       return [{ affectedRows: 0 }, []];
     }
 
-    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, location)')) {
+    if (normalized.startsWith('INSERT INTO users (name, email, phone, password_hash, role, location, verified)')) {
       const [name, email, phone, password_hash, role, location] = params;
       if (state.users.some((u) => u.email === email)) {
         const err: any = new Error('Duplicate email');
@@ -98,7 +89,7 @@ function createInMemoryDbMock() {
         password_hash,
         role,
         location,
-        verified: 0,
+        verified: 1,
         status: 'active',
         google_id: null,
         auth_provider: 'local',
@@ -122,29 +113,13 @@ function createInMemoryDbMock() {
         password_hash: null,
         role,
         location,
-        verified: 0,
+        verified: 1,
         status: 'active',
         google_id,
         auth_provider: 'google',
       };
       state.users.push(user);
       return [{ insertId: user.id }, []];
-    }
-
-    if (normalized.startsWith('INSERT INTO identity_documents')) {
-      const [user_id, doc_type, document_image_url, document_back_image_url] = params;
-      const doc = {
-        id: state.nextDocId++,
-        user_id,
-        doc_type,
-        document_image_url,
-        document_back_image_url,
-        status: 'pending',
-        rejection_reason: null,
-        submitted_at: new Date(),
-      };
-      state.identityDocuments.push(doc);
-      return [{ insertId: doc.id }, []];
     }
 
     if (normalized.startsWith('INSERT IGNORE INTO farmer_profiles')) {
@@ -195,19 +170,6 @@ function createInMemoryDbMock() {
     if (normalized.includes('FROM users WHERE id = ?')) {
       const [userId] = params;
       return [state.users.filter((u) => u.id === userId), []];
-    }
-
-    if (normalized.includes('FROM identity_documents WHERE user_id = ?')) {
-      const [userId] = params;
-      const docs = state.identityDocuments
-        .filter((d) => d.user_id === userId)
-        .sort((a, b) => b.id - a.id)
-        .map((d) => ({
-          doc_type: d.doc_type,
-          document_status: d.status,
-          rejection_reason: d.rejection_reason,
-        }));
-      return [docs, []];
     }
 
     if (normalized.startsWith('UPDATE password_resets SET used = 1 WHERE email = ?')) {
@@ -352,7 +314,7 @@ async function main() {
       rolesRes.json
     );
 
-    // 2. Reject invalid email format/TLD, invalid image magic bytes, missing back photo, & missing transporter vehicle details
+    // 2. Reject invalid email format/TLD, missing location, & missing transporter vehicle details
     const invalidFormatRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Invalid Email Format',
       email: 'user#example.com',
@@ -360,8 +322,6 @@ async function main() {
       location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check('POST /register rejects email missing @ (user#example.com)', invalidFormatRes.status === 400, invalidFormatRes);
 
@@ -372,33 +332,18 @@ async function main() {
       location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check('POST /register rejects invalid TLD (user@example.cox)', invalidTldRes.status === 400, invalidTldRes);
 
-    const badPhotoRes = await call(baseUrl, 'POST', '/register', {
-      fullName: 'Bad Photo',
-      email: `bad_${suffix}@example.com`,
+    const missingLocationRes = await call(baseUrl, 'POST', '/register', {
+      fullName: 'Missing Location',
+      email: `noloc_${suffix}@example.com`,
       phone: '0771234567',
-      location: 'Kandy',
+      location: '',
       role: 'farmer',
       password: 'Password123',
-      documentFront: INVALID_IMAGE_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
-    check('POST /register rejects spoofed non-PNG/JPG document photo', badPhotoRes.status === 400, badPhotoRes);
-
-    const missingBackRes = await call(baseUrl, 'POST', '/register', {
-      fullName: 'Missing Back',
-      email: `noback_${suffix}@example.com`,
-      phone: '0771234567',
-      location: 'Kandy',
-      role: 'farmer',
-      password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-    });
-    check('POST /register rejects registration when back side photo is missing', missingBackRes.status === 400, missingBackRes);
+    check('POST /register rejects registration when location is missing', missingLocationRes.status === 400, missingLocationRes);
 
     const badTransporterRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Missing Vehicle',
@@ -409,8 +354,6 @@ async function main() {
       password: 'Password123',
       vehicleType: '',
       vehiclePlate: '',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check(
       'POST /register enforces vehicle type and plate for Transporter',
@@ -418,7 +361,7 @@ async function main() {
       badTransporterRes
     );
 
-    // 3. Register Farmer, Retail Seller, and Transporter
+    // 3. Register Farmer, Retail Seller, and Transporter without ID/license upload
     const regFarmer = await call(baseUrl, 'POST', '/register', {
       fullName: 'Kamal Farmer',
       email: farmerEmail,
@@ -426,19 +369,15 @@ async function main() {
       location: 'Nuwara Eliya',
       role: 'Farmer',
       password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Farmer with National ID front & back and returns JWT + user',
+      'POST /register creates Farmer without document uploads and returns JWT + user',
       regFarmer.status === 201 &&
         regFarmer.json.success &&
         Boolean(regFarmer.json.token) &&
         regFarmer.json.user?.role === 'FARMER' &&
         regFarmer.json.user?.location === 'Nuwara Eliya' &&
-        (!mockState ||
-          (mockState.identityDocuments[0]?.doc_type === 'National ID Card' &&
-            Boolean(mockState.identityDocuments[0]?.document_back_image_url))),
+        regFarmer.json.user?.isVerified === true,
       regFarmer.json
     );
 
@@ -449,11 +388,9 @@ async function main() {
       location: 'Colombo',
       role: 'Retail Seller',
       password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Retail Seller with National ID front & back and returns JWT + user',
+      'POST /register creates Retail Seller without document uploads and returns JWT + user',
       regSeller.status === 201 && regSeller.json.user?.role === 'SELLER' && regSeller.json.user?.location === 'Colombo',
       regSeller.json
     );
@@ -467,18 +404,14 @@ async function main() {
       password: 'Password123',
       vehicleType: 'Van',
       vehiclePlate: 'WP AB-1234',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /register creates Transporter with Driving License front & back, custom vehicle type, and encrypted plate',
+      'POST /register creates Transporter with custom vehicle type and encrypted plate without license upload',
       regTransporter.status === 201 &&
         regTransporter.json.user?.role === 'TRANSPORTER' &&
         regTransporter.json.user?.location === 'Kandy' &&
         (!mockState ||
-          (mockState.identityDocuments[2]?.doc_type === 'Driving License' &&
-            Boolean(mockState.identityDocuments[2]?.document_back_image_url) &&
-            mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
+          (mockState.transporterProfiles[0]?.vehicle_type === 'Van' &&
             mockState.transporterProfiles[0]?.vehicle_plate.startsWith('v1:') &&
             decryptVehiclePlate(mockState.transporterProfiles[0]?.vehicle_plate) === 'WP AB-1234')),
       regTransporter.json
@@ -492,8 +425,6 @@ async function main() {
       location: 'Kandy',
       role: 'farmer',
       password: 'Password123',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check('POST /register rejects duplicate email with 409', dupRes.status === 409, dupRes.json);
 
@@ -519,11 +450,10 @@ async function main() {
 
     const meAuth = await call(baseUrl, 'GET', '/me', undefined, goodLogin.json.token);
     check(
-      'GET /me returns authenticated Transporter with pending Driving License documentStatus',
+      'GET /me returns authenticated Transporter profile',
       meAuth.status === 200 &&
         meAuth.json.user?.email === transporterEmail &&
-        meAuth.json.user?.documentType === 'Driving License' &&
-        meAuth.json.user?.documentStatus === 'pending',
+        meAuth.json.user?.isVerified === true,
       meAuth.json
     );
 
@@ -547,17 +477,16 @@ async function main() {
       googleNeedsDetails.json
     );
 
-    const googleMissingId = await call(baseUrl, 'POST', '/google', {
+    const googleMissingLocation = await call(baseUrl, 'POST', '/google', {
       idToken: 'valid-google-seller',
       role: 'Retail Seller',
       fullName: 'Google Seller',
       phone: '0779998877',
-      location: 'Galle',
     });
     check(
-      'POST /google rejects incomplete sign-up without front & back ID photos',
-      googleMissingId.status === 400,
-      googleMissingId.json
+      'POST /google rejects incomplete sign-up without location',
+      googleMissingLocation.status === 400,
+      googleMissingLocation.json
     );
 
     const googleSignUp = await call(baseUrl, 'POST', '/google', {
@@ -566,11 +495,9 @@ async function main() {
       fullName: 'Google Seller',
       phone: '0779998877',
       location: 'Galle',
-      documentFront: VALID_PNG_DATA_URI,
-      documentBack: VALID_PNG_DATA_URI,
     });
     check(
-      'POST /google registers new Retail Seller with front & back ID details and no password',
+      'POST /google registers new Retail Seller with details and no password or document upload',
       googleSignUp.status === 201 &&
         googleSignUp.json.isNewUser === true &&
         googleSignUp.json.user?.role === 'SELLER' &&
@@ -582,10 +509,10 @@ async function main() {
 
     const googleMe = await call(baseUrl, 'GET', '/me', undefined, googleSignUp.json.token);
     check(
-      'GET /me shows pending National ID documentStatus for Google-registered seller',
+      'GET /me returns Google-registered seller profile',
       googleMe.status === 200 &&
-        googleMe.json.user?.documentType === 'National ID Card' &&
-        googleMe.json.user?.documentStatus === 'pending',
+        googleMe.json.user?.email === 'google_seller_test@example.com' &&
+        googleMe.json.user?.isVerified === true,
       googleMe.json
     );
 

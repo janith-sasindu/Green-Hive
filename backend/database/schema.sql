@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) DEFAULT NULL,
   role ENUM('farmer', 'seller', 'transporter', 'admin') NOT NULL DEFAULT 'farmer',
   location VARCHAR(150) DEFAULT NULL,
-  verified TINYINT(1) DEFAULT 0,
+  verified TINYINT(1) DEFAULT 1,
   status ENUM('active', 'pending', 'suspended') DEFAULT 'active',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP

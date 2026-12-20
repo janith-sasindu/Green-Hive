@@ -24,9 +24,6 @@ export interface AuthSessionUser extends User {
   location?: string;
   avatarLetter?: string;
   authProvider?: 'local' | 'google';
-  documentType?: string | null;
-  documentStatus?: string | null;
-  rejectionReason?: string | null;
 }
 
 export interface LoginResponse {
@@ -44,8 +41,6 @@ export interface RegisterPayload {
   role: 'farmer' | 'seller' | 'transporter';
   vehicleType?: string;
   vehiclePlate?: string;
-  documentFront: string;
-  documentBack: string;
 }
 
 export interface GoogleAuthResponse {
@@ -103,7 +98,7 @@ export const authApi = {
   },
 
   async register(payload: RegisterPayload): Promise<{ success: boolean; token?: string; user?: AuthSessionUser }> {
-    const { data } = await apiClient.post('/auth/register', payload, { timeout: 60000 });
+    const { data } = await apiClient.post('/auth/register', payload, { timeout: 15000 });
     return data;
   },
 
@@ -125,11 +120,9 @@ export const authApi = {
     location?: string;
     vehicleType?: string;
     vehiclePlate?: string;
-    documentFront?: string;
-    documentBack?: string;
   }): Promise<GoogleAuthResponse> {
     const { data } = await apiClient.post<GoogleAuthResponse>('/auth/google', payload, {
-      timeout: payload.documentFront || payload.documentBack ? 60000 : 15000,
+      timeout: 15000,
     });
     return data;
   },

@@ -123,6 +123,14 @@ export const getApprovals = async (req: Request, res:Response):Promise<void> =>{
     })
   }
   catch(error){
+    if ((error as { code?: string }).code === 'ER_NO_SUCH_TABLE') {
+      res.status(200).json({
+        success: true,
+        count: 0,
+        approvals: [],
+      });
+      return;
+    }
     console.error('Error fetching approvals:', error);
     res.status(500).json({
       success: false,
@@ -683,6 +691,13 @@ export const updateApprovalStatus = async (req: Request, res: Response): Promise
     });
   } catch (error) {
     await connection.rollback();
+    if ((error as { code?: string }).code === 'ER_NO_SUCH_TABLE') {
+      res.status(404).json({
+        success: false,
+        message: 'Identity document verification is not enabled.',
+      });
+      return;
+    }
     console.error('Error updating approval status:', error);
     res.status(500).json({
       success: false,

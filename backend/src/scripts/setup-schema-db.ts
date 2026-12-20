@@ -82,11 +82,8 @@ async function migrateExistingTables() {
 }
 
 async function migrateRegistrationStorage() {
-  const [documents] = await pool.query<RowDataPacket[]>("SHOW COLUMNS FROM identity_documents");
-  if (documents.some(col => (col.Field === 'id_number' && col.Null === 'NO') ||
-      (col.Field === 'document_image_url' && col.Type !== 'mediumtext'))) {
-    await pool.query('ALTER TABLE identity_documents MODIFY id_number VARCHAR(100) DEFAULT NULL, MODIFY document_image_url MEDIUMTEXT');
-  }
+  await pool.query('ALTER TABLE users MODIFY COLUMN verified TINYINT(1) DEFAULT 1');
+  await pool.query('DROP TABLE IF EXISTS identity_documents');
   for (const table of ['transporter_profiles', 'transporter_vehicle_license']) {
     const [columns] = await pool.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table} LIKE 'vehicle_plate'`);
     const [plates] = await pool.query<RowDataPacket[]>(
