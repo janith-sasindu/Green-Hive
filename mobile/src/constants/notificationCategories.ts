@@ -17,7 +17,7 @@ export const NOTIFICATION_CATEGORIES: Record<NotificationCategory, NotificationC
   },
   payments: {
     label: 'Payments',
-    description: 'Payment received, released & held updates',
+    description: 'Order payment & settlement updates',
     emoji: '💳',
     tileClassName: 'bg-green-100 dark:bg-green-500/20',
   },

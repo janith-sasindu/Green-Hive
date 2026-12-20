@@ -42,7 +42,7 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
   const completed = order.status === 'COMPLETED';
   const placed: TimelineStep = {
     title: 'Order placed',
-    description: 'Product payment held by Green Hive',
+    description: 'Order recorded · product payment pending settlement',
     done: true,
   };
 
@@ -51,7 +51,7 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
       placed,
       {
         title: 'Goods collected',
-        description: 'You confirm receipt and the farmer is paid',
+        description: 'You confirm receipt and mark product payment settled',
         done: completed,
       },
     ];
@@ -64,13 +64,13 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
     {
       title: 'Transporter approved',
       description: transporterApproved
-        ? `${transporterName ?? 'Transporter'} assigned · transportation payment held`
+        ? `${transporterName ?? 'Transporter'} assigned · delivery fee agreed`
         : 'Choose one of the submitted transporter offers',
       done: transporterApproved,
     },
     {
       title: 'Goods picked up',
-      description: 'Product payment released to the farmer',
+      description: 'Product payment milestone marked settled',
       done: isInTransit(order) || completed,
     },
     {
@@ -80,7 +80,7 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
     },
     {
       title: 'Receipt confirmed',
-      description: 'Transportation payment released to the transporter',
+      description: 'Transportation fee milestone marked settled',
       done: completed,
     },
   ];
@@ -90,15 +90,15 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
 const getNextStep = (order: Order, job?: SellerTransportJob, transporterName?: string): string => {
   if (order.status === 'COMPLETED') {
     return order.completedAt
-      ? `Completed on ${formatDateTime(order.completedAt)}. All payments have been released.`
-      : 'This order is complete. All payments have been released.';
+      ? `Completed on ${formatDateTime(order.completedAt)}. All order payments are marked settled.`
+      : 'This order is complete. All order payments are marked settled.';
   }
   if (order.status === 'CANCELLED') return 'This order was cancelled.';
   if (order.deliveryMethod === 'SELF_PICKUP') {
-    return 'Collect your goods from the farmer, then confirm receipt to release the payment.';
+    return 'Collect your goods from the farmer, then confirm receipt to complete the order.';
   }
   if (order.status === 'DELIVERED') {
-    return 'The transporter marked this order as delivered. Confirm receipt to release their payment.';
+    return 'The transporter marked this order as delivered. Confirm receipt to complete the order.';
   }
   if (order.status === 'PICKED_UP') {
     return 'Your goods are on the way. Confirm receipt once they arrive in good condition.';
@@ -141,7 +141,7 @@ export const OrderDetailScreen = () => {
   const { params } = useRoute<RouteProp<SellerStackParamList, 'OrderDetail'>>();
   const { orders, products, transportJobs, confirmReceipt } = useSeller();
   const [notice, setNotice] = useState<string | null>(
-    params.justPlaced ? 'Order placed. Your payment is held securely by Green Hive.' : null,
+    params.justPlaced ? 'Order placed. Track pickup and delivery milestones below.' : null,
   );
   const [confirmVisible, setConfirmVisible] = useState(false);
 
@@ -174,7 +174,7 @@ export const OrderDetailScreen = () => {
     setConfirmVisible(false);
     try {
       await confirmReceipt(order.id);
-      setNotice(`Receipt confirmed. ${formatLkr(releaseAmount)} was released to ${releaseRecipient}.`);
+      setNotice(`Receipt confirmed. ${formatLkr(releaseAmount)} for ${releaseRecipient} is marked settled.`);
     } catch (error) {
       Alert.alert('Could not confirm receipt', error instanceof Error ? error.message : 'Please try again.');
     }
@@ -226,8 +226,8 @@ export const OrderDetailScreen = () => {
               title="Product payment"
               caption={
                 order.productPaymentStatus === 'RELEASED'
-                  ? `Released to ${order.farmer.name}`
-                  : 'Released to the farmer when you confirm receipt'
+                  ? `Settled with ${order.farmer.name}`
+                  : 'Settles with the farmer upon receipt confirmation'
               }
               amount={formatLkr(order.totalProductAmount)}
               status={PRODUCT_PAYMENT_STATUS[order.productPaymentStatus]}
@@ -237,10 +237,10 @@ export const OrderDetailScreen = () => {
                 title="Transportation payment"
                 caption={
                   order.transportPaymentStatus === 'RELEASED'
-                    ? `Released to ${transporterName ?? 'the transporter'}`
+                    ? `Settled with ${transporterName ?? 'the transporter'}`
                     : order.transportPaymentStatus === 'HELD'
-                      ? 'Released when the transporter confirms delivery'
-                      : 'Paid when you approve a transporter offer'
+                      ? 'Settles when the transporter confirms delivery'
+                      : 'Agreed when you approve a transporter offer'
                 }
                 amount={order.transportCost !== undefined ? formatLkr(order.transportCost) : '—'}
                 status={TRANSPORT_PAYMENT_STATUS[order.transportPaymentStatus]}
@@ -248,7 +248,7 @@ export const OrderDetailScreen = () => {
             )}
           </View>
           <View className="mt-1 flex-row items-center justify-between border-t border-gray-100 pt-3 dark:border-slate-700">
-            <Text className={`text-sm font-bold ${ink.strong}`}>Total paid</Text>
+            <Text className={`text-sm font-bold ${ink.strong}`}>Order total</Text>
             <Text className={`text-xl font-extrabold ${ink.strong}`}>{formatLkr(getOrderTotal(order))}</Text>
           </View>
         </Card>
@@ -323,7 +323,7 @@ export const OrderDetailScreen = () => {
         title="Confirm receipt?"
         message={`Confirm that you received ${formatKg(order.quantityKg)} of ${order.productName} in good condition. ${formatLkr(
           releaseAmount,
-        )} will be released to ${releaseRecipient}. This cannot be undone.`}
+        )} for ${releaseRecipient} will be marked settled. This cannot be undone.`}
         confirmLabel="Confirm Receipt"
         onConfirm={handleConfirmReceipt}
         onCancel={() => setConfirmVisible(false)}

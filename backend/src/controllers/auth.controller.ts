@@ -10,7 +10,6 @@ import {
   ROLE_OPTIONS,
   VALID_ROLES,
   VEHICLE_TYPES,
-  VEHICLE_TYPE_SET,
   ensureAuthSchema,
   formatAuthUser,
   getJwtSecret,
@@ -107,20 +106,28 @@ interface AccountValidationParams {
   name: string;
   email: string;
   phone: string;
+  location: string;
   role: MarketplaceRole | null;
   vehicleType: string;
   plate: string;
-  document: string;
+  documentFront: string;
+  documentBack: string;
   password?: unknown;
   requirePassword: boolean;
 }
 
+function getVerificationDocType(role: MarketplaceRole): 'Driving License' | 'National ID Card' {
+  return role === 'transporter' ? 'Driving License' : 'National ID Card';
+}
+
 function validateRegistrationFields(params: AccountValidationParams): string | null {
-  const { name, email, phone, role, vehicleType, plate, document, password, requirePassword } = params;
-  const photoCheck = validateIdPhotoDataUri(document);
+  const { name, email, phone, location, role, vehicleType, plate, documentFront, documentBack, password, requirePassword } = params;
+  const frontCheck = validateIdPhotoDataUri(documentFront);
+  const backCheck = validateIdPhotoDataUri(documentBack);
   const passwordValid =
     !requirePassword ||
     (typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72);
+  const docLabel = role === 'transporter' ? 'Driving License' : 'National ID';
 
   if (
     !name ||
@@ -129,16 +136,23 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     email.length > 150 ||
     !phone ||
     phone.length > 20 ||
+    !location ||
+    location.length < 2 ||
+    location.length > 150 ||
     !role ||
     !VALID_ROLES.has(role) ||
     !passwordValid ||
-    !photoCheck.valid
+    !frontCheck.valid ||
+    !backCheck.valid
   ) {
-    return 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.';
+    return `Enter valid account details, location, and upload both front and back ${docLabel} JPG/PNG photos (up to 10 MB each).`;
   }
 
-  if (role === 'transporter' && (!VEHICLE_TYPE_SET.has(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))) {
-    return 'Choose a vehicle type and enter a valid vehicle number.';
+  if (
+    role === 'transporter' &&
+    (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType) || !/^[A-Z0-9 -]{3,20}$/.test(plate))
+  ) {
+    return 'Enter your vehicle type and a valid vehicle number.';
   }
 
   return null;
@@ -146,26 +160,30 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
 
 /**
  * POST /api/auth/register
- * Registers a Farmer, Retail Seller, or Transporter with National ID verification photo.
+ * Registers a Farmer, Retail Seller, or Transporter with front & back verification documents.
  */
 export const registerAccount = async (req: Request, res: Response) => {
   const name = normalizeText(req.body?.fullName);
   const email = normalizeText(req.body?.email).toLowerCase();
   const phone = normalizeText(req.body?.phone);
+  const location = normalizeText(req.body?.location);
   const role = normalizeRole(req.body?.role);
   const password = req.body?.password;
   const vehicleType = normalizeText(req.body?.vehicleType);
   const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-  const document = normalizeText(req.body?.document);
+  const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
+  const documentBack = normalizeText(req.body?.documentBack);
 
   const validationError = validateRegistrationFields({
     name,
     email,
     phone,
+    location,
     role,
     vehicleType,
     plate,
-    document,
+    documentFront,
+    documentBack,
     password,
     requirePassword: true,
   });
@@ -173,32 +191,35 @@ export const registerAccount = async (req: Request, res: Response) => {
   if (validationError || !role) {
     return res.status(400).json({
       success: false,
-      message: validationError || 'Enter valid account details and choose a JPG or PNG ID photo up to 10 MB.',
+      message: validationError || 'Enter valid account details, location, and front & back verification photos up to 10 MB.',
     });
   }
 
   try {
+    await ensureAuthSchema();
     const hash = await bcrypt.hash(password, 12);
     const encryptedPlate = role === 'transporter' ? encryptVehiclePlate(plate) : null;
+    const docType = getVerificationDocType(role);
 
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
       const [result] = await conn.execute<ResultSetHeader>(
-        'INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)',
-        [name, email, phone, hash, role]
+        'INSERT INTO users (name, email, phone, password_hash, role, location) VALUES (?, ?, ?, ?, ?, ?)',
+        [name, email, phone, hash, role, location]
       );
       const userId = result.insertId;
 
       await conn.execute(
-        "INSERT INTO identity_documents (user_id, doc_type, document_image_url) VALUES (?, 'National ID Card', ?)",
-        [userId, document]
+        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
+        [userId, docType, documentFront, documentBack]
       );
 
       await initializeRoleRecords(conn, {
         userId,
         role,
+        location,
         encryptedPlate,
         vehicleType,
       });
@@ -218,7 +239,7 @@ export const registerAccount = async (req: Request, res: Response) => {
           email,
           phone,
           role,
-          location: null,
+          location,
           verified: 0,
           auth_provider: 'local',
         }),
@@ -393,12 +414,14 @@ export const googleAuth = async (req: Request, res: Response) => {
 
     const fullName = normalizeText(req.body?.fullName) || googleProfile.name.slice(0, 150);
     const phone = normalizeText(req.body?.phone);
+    const location = normalizeText(req.body?.location);
     const vehicleType = normalizeText(req.body?.vehicleType);
     const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-    const document = normalizeText(req.body?.document);
+    const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
+    const documentBack = normalizeText(req.body?.documentBack);
 
     // First step of Google Sign-Up: prompt AccountDetailsScreen (no password required)
-    if (!phone && !document) {
+    if (!phone && !documentFront && !documentBack) {
       return res.status(200).json({
         success: true,
         needsAccountDetails: true,
@@ -410,10 +433,12 @@ export const googleAuth = async (req: Request, res: Response) => {
       name: fullName,
       email: googleProfile.email,
       phone,
+      location,
       role: requestedRole,
       vehicleType,
       plate,
-      document,
+      documentFront,
+      documentBack,
       requirePassword: false,
     });
 
@@ -425,26 +450,28 @@ export const googleAuth = async (req: Request, res: Response) => {
     }
 
     const encryptedPlate = requestedRole === 'transporter' ? encryptVehiclePlate(plate) : null;
+    const docType = getVerificationDocType(requestedRole);
 
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
       const [insertResult] = await conn.execute<ResultSetHeader>(
-        `INSERT INTO users (name, email, phone, password_hash, role, google_id, auth_provider, verified, status)
-         VALUES (?, ?, ?, NULL, ?, ?, 'google', 0, 'active')`,
-        [fullName.slice(0, 150), googleProfile.email, phone, requestedRole, googleProfile.googleId]
+        `INSERT INTO users (name, email, phone, password_hash, role, location, google_id, auth_provider, verified, status)
+         VALUES (?, ?, ?, NULL, ?, ?, ?, 'google', 0, 'active')`,
+        [fullName.slice(0, 150), googleProfile.email, phone, requestedRole, location, googleProfile.googleId]
       );
       const userId = insertResult.insertId;
 
       await conn.execute(
-        "INSERT INTO identity_documents (user_id, doc_type, document_image_url) VALUES (?, 'National ID Card', ?)",
-        [userId, document]
+        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
+        [userId, docType, documentFront, documentBack]
       );
 
       await initializeRoleRecords(conn, {
         userId,
         role: requestedRole,
+        location,
         encryptedPlate,
         vehicleType,
         avatarUrl: googleProfile.avatarUrl,
@@ -463,7 +490,7 @@ export const googleAuth = async (req: Request, res: Response) => {
           email: googleProfile.email,
           phone,
           role: requestedRole,
-          location: null,
+          location,
           verified: 0,
           auth_provider: 'google',
         }),
@@ -516,7 +543,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
         [userId]
       ),
       pool.execute<RowDataPacket[]>(
-        `SELECT status AS document_status, rejection_reason
+        `SELECT doc_type, status AS document_status, rejection_reason
          FROM identity_documents
          WHERE user_id = ?
          ORDER BY submitted_at DESC, id DESC
@@ -536,6 +563,7 @@ export const getCurrentUser = async (req: Request, res: Response) => {
       user: {
         ...formatAuthUser(user),
         status: user.status,
+        documentType: latestDoc?.doc_type || null,
         documentStatus: latestDoc?.document_status || null,
         rejectionReason: latestDoc?.rejection_reason || null,
       },

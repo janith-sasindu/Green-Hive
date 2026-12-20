@@ -26,6 +26,7 @@ interface FarmerProfileScreenProps {
   setIsDark: (val: boolean) => void;
   user?: any;
   farmerName?: string;
+  onProfileUpdated?: (updated: { name: string; location: string }) => void;
 }
 
 export const FarmerProfileScreen = ({
@@ -35,6 +36,7 @@ export const FarmerProfileScreen = ({
   setIsDark,
   user,
   farmerName,
+  onProfileUpdated,
 }: FarmerProfileScreenProps) => {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const isExtraSmall = screenWidth < 360;
@@ -207,7 +209,7 @@ export const FarmerProfileScreen = ({
   const contactRows = [
     { icon: "call-outline",     label: "Phone",        value: farmerProfile.phone },
     { icon: "mail-outline",     label: "Email",        value: farmerProfile.email },
-    { icon: "location-outline", label: "Farm Location",value: `${farmerProfile.location}, Central Province` },
+    { icon: "location-outline", label: "Farm Location",value: farmerProfile.location || "Not set" },
     { icon: "calendar-outline", label: "Member Since", value: farmerProfile.memberSince },
   ] as const;
 
@@ -286,7 +288,7 @@ export const FarmerProfileScreen = ({
               {farmerProfile.name}
             </Text>
             <Text numberOfLines={1} className={`font-medium text-white/90 text-center mt-1 ${isExtraSmall ? "text-xs" : "text-sm"}`}>
-              {farmerProfile.role} · {farmerProfile.location}
+              {farmerProfile.location ? `${farmerProfile.role} · ${farmerProfile.location}` : farmerProfile.role}
             </Text>
             <View className="flex-row items-center justify-center mt-2.5">
               <Ionicons name="star" size={16} color="#FBBF24" />
@@ -382,6 +384,7 @@ export const FarmerProfileScreen = ({
           try {
             await apiClient.put("/farmer/profile", profile);
             setFarmerProfile(profile);
+            onProfileUpdated?.({ name: profile.name, location: profile.location });
           } catch {
             Alert.alert("Unable to save profile", "Check your details and try again.");
           }

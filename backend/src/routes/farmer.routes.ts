@@ -52,7 +52,8 @@ router.get('/fulfillments', getFarmerFulfillments);
 router.get('/dashboard', async (req: MarketplaceRequest, res, next) => {
   const id = req.user!.id;
   try {
-    const [[products], [orders], [notifications], [earnings]] = await Promise.all([
+    const [[[farmer]], [products], [orders], [notifications], [earnings]] = await Promise.all([
+      pool.execute<import('mysql2').RowDataPacket[]>('SELECT name, location FROM users WHERE id = ?', [id]),
       pool.execute(`SELECT id, title, quantity_available, price_per_kg, unit, status, category, location,
         CASE WHEN image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', id, '/image?v=', UNIX_TIMESTAMP(updated_at)) ELSE image_url END AS image_url
         FROM selling_ads WHERE farmer_id = ? AND status <> 'cancelled' ORDER BY id DESC`, [id]),
@@ -64,7 +65,7 @@ router.get('/dashboard', async (req: MarketplaceRequest, res, next) => {
       pool.execute('SELECT id, title, message, is_read FROM farmer_notifications WHERE farmer_id = ? ORDER BY id DESC LIMIT 30', [id]),
       pool.execute("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE payee_id = ? AND payment_type = 'product_purchase' AND status = 'Released'", [id]),
     ]);
-    res.json({ products, orders, notifications, earnings });
+    res.json({ farmer: farmer ?? null, products, orders, notifications, earnings });
   } catch (error) {
     next(error);
   }
@@ -160,6 +161,8 @@ router.put('/profile', async (req: MarketplaceRequest, res, next) => {
   try {
     await pool.execute('UPDATE users SET name = ?, email = ?, phone = ?, location = ? WHERE id = ?',
       [name, email, phone, location, req.user!.id]);
+    await pool.execute('UPDATE farmer_profiles SET farm_location = ? WHERE user_id = ?',
+      [location, req.user!.id]);
     res.json({ success: true });
   } catch (error) {
     if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {

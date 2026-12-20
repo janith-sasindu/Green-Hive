@@ -106,7 +106,9 @@ export const ProfileScreen = () => {
           </View>
 
           <Text className="mt-3 text-center text-xl font-extrabold text-white">{profile.name}</Text>
-          <Text className="mt-0.5 text-sm text-blue-100">{profile.businessName}</Text>
+          <Text className="mt-0.5 text-center text-sm text-blue-100">
+            {profile.location ? `${profile.businessName} · ${profile.location}` : profile.businessName}
+          </Text>
           {profile.isVerified && (
             <View className="mt-1.5 flex-row items-center">
               <Feather name="check-circle" size={13} color="#dbeafe" />

@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
+import { DISTRICTS } from "../../constants/districts";
 import {
     authApi,
     extractAuthErrorMessage,
@@ -52,19 +53,23 @@ const AccountDetailsScreen = ({
     const [fullName, setFullName] = useState(googleProfile?.name ?? "");
     const [email, setEmail] = useState(googleProfile?.email ?? "");
     const [phone, setPhone] = useState("");
+    const [location, setLocation] = useState("");
     const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
-    const [document, setDocument] =
+    const [documentFront, setDocumentFront] =
+        useState<ImagePicker.ImagePickerAsset | null>(null);
+    const [documentBack, setDocumentBack] =
         useState<ImagePicker.ImagePickerAsset | null>(null);
     const [vehicleType, setVehicleType] = useState("");
     const [vehiclePlate, setVehiclePlate] = useState("");
     const isTransporter = role.toLowerCase().includes("transporter");
+    const docLabel = isTransporter ? "Driving License" : "National ID Card";
     const [uploading, setUploading] = useState(false);
     const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
     const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
 
-    const pickPhoto = async (camera: boolean) => {
+    const pickPhoto = async (side: "front" | "back", camera: boolean) => {
         try {
             if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
                 Alert.alert("Camera access required", "Allow camera access or choose a photo from your library.");
@@ -78,22 +83,30 @@ const AccountDetailsScreen = ({
                 Alert.alert("Photo unavailable", "Choose a JPG or PNG photo up to 10 MB.");
                 return;
             }
-            setDocument(photo);
+            if (side === "front") {
+                setDocumentFront(photo);
+            } else {
+                setDocumentBack(photo);
+            }
         } catch {
             Alert.alert("Upload error", "Unable to select your photo. Please try again.");
         }
     };
 
-    const handleUploadDocument = () => {
+    const handleUploadDocument = (side: "front" | "back") => {
         if (Platform.OS === "web") {
-            void pickPhoto(false);
+            void pickPhoto(side, false);
             return;
         }
-        Alert.alert("National ID photo", "Choose a photo source.", [
-            { text: "Camera", onPress: () => void pickPhoto(true) },
-            { text: "Photo library", onPress: () => void pickPhoto(false) },
-            { text: "Cancel", style: "cancel" },
-        ]);
+        Alert.alert(
+            `${docLabel} (${side === "front" ? "Front Side" : "Back Side"})`,
+            "Choose a photo source.",
+            [
+                { text: "Camera", onPress: () => void pickPhoto(side, true) },
+                { text: "Photo library", onPress: () => void pickPhoto(side, false) },
+                { text: "Cancel", style: "cancel" },
+            ]
+        );
     };
 
     const handleContinue = async () => {
@@ -119,6 +132,11 @@ const AccountDetailsScreen = ({
             return;
         }
 
+        if (location.trim().length < 2 || location.trim().length > 150) {
+            setError("Please enter your location (city or district).");
+            return;
+        }
+
         if (!isGoogleSignup) {
             if (!password) {
                 setError("Please enter a password.");
@@ -129,27 +147,51 @@ const AccountDetailsScreen = ({
                 setError("Password must contain at least 8 characters.");
                 return;
             }
+
+            if (!confirmPassword) {
+                setError("Please re-enter your password.");
+                return;
+            }
+
+            if (password !== confirmPassword) {
+                setError("Passwords do not match.");
+                return;
+            }
         }
 
-        if (!document) {
-            setError("Please upload your National ID Card to continue.");
-            Alert.alert(
-                "National ID required",
-                "Please upload a clear photo or scan of your National Identity Card."
-            );
+        if (!documentFront || !documentBack) {
+            const sidePrompt = !documentFront && !documentBack
+                ? "front and back photos"
+                : !documentFront
+                  ? "the front side photo"
+                  : "the back side photo";
+            setError(`Please upload ${sidePrompt} of your ${docLabel} to continue.`);
+            if (Platform.OS !== "web") {
+                Alert.alert(
+                    `${docLabel} required`,
+                    `Please upload clear photos of both front and back sides of your ${docLabel}.`
+                );
+            }
             return;
         }
 
-        if (isTransporter && (!vehicleType || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))) {
-            setError("Choose a vehicle type and enter a valid vehicle number.");
+        if (
+            isTransporter &&
+            (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType.trim()) || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))
+        ) {
+            setError("Enter your vehicle type (e.g. Lorry, Van, Three-Wheeler) and a valid vehicle number.");
             return;
         }
 
         setUploading(true);
         try {
             const roleKey = isTransporter ? "transporter" : role.toLowerCase().includes("seller") ? "seller" : "farmer";
-            const format = document.base64?.startsWith("iVBOR") ? "png" : "jpeg";
-            const documentDataUri = "data:image/" + format + ";base64," + document.base64;
+            const toDataUri = (asset: ImagePicker.ImagePickerAsset) => {
+                const format = asset.base64?.startsWith("iVBOR") ? "png" : "jpeg";
+                return `data:image/${format};base64,${asset.base64}`;
+            };
+            const documentFrontUri = toDataUri(documentFront);
+            const documentBackUri = toDataUri(documentBack);
 
             if (isGoogleSignup) {
                 const result = await authApi.googleAuth({
@@ -159,9 +201,11 @@ const AccountDetailsScreen = ({
                     intent: "signup",
                     fullName: fullName.trim(),
                     phone: phone.trim(),
-                    vehicleType,
-                    vehiclePlate,
-                    document: documentDataUri,
+                    location: location.trim(),
+                    vehicleType: vehicleType.trim(),
+                    vehiclePlate: vehiclePlate.trim().toUpperCase(),
+                    documentFront: documentFrontUri,
+                    documentBack: documentBackUri,
                 });
                 if (result.user && result.token) {
                     setSession(result.user, result.token);
@@ -179,11 +223,13 @@ const AccountDetailsScreen = ({
                 fullName: fullName.trim(),
                 email: email.trim(),
                 phone: phone.trim(),
+                location: location.trim(),
                 password,
                 role: roleKey,
-                vehicleType,
-                vehiclePlate,
-                document: documentDataUri,
+                vehicleType: vehicleType.trim(),
+                vehiclePlate: vehiclePlate.trim().toUpperCase(),
+                documentFront: documentFrontUri,
+                documentBack: documentBackUri,
             });
             if (result.user && result.token) {
                 setSession(result.user, result.token);
@@ -328,155 +374,152 @@ const AccountDetailsScreen = ({
                                     isSmallDevice={isSmallDevice}
                                 />
 
-                                {/* Password (not required for Google Sign-Up) */}
+                                {/* Location */}
+                                <FormField
+                                    label="Location / District"
+                                    icon="location-outline"
+                                    placeholder="e.g. Kandy, Nuwara Eliya, Colombo"
+                                    value={location}
+                                    onChangeText={setLocation}
+                                    autoCapitalize="words"
+                                    isSmallDevice={isSmallDevice}
+                                />
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    className="mb-3.5"
+                                    contentContainerStyle={{ gap: 6 }}
+                                >
+                                    {DISTRICTS.map((district) => {
+                                        const active = location.trim().toLowerCase() === district.toLowerCase();
+                                        return (
+                                            <TouchableOpacity
+                                                key={district}
+                                                onPress={() => setLocation(district)}
+                                                activeOpacity={0.75}
+                                                className={`rounded-full border px-2.5 py-1 ${
+                                                    active
+                                                        ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                        : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                }`}
+                                            >
+                                                <Text
+                                                    className={`text-[11px] font-medium ${
+                                                        active ? "text-[#176B2C]" : "text-[#475569]"
+                                                    }`}
+                                                >
+                                                    {district}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </ScrollView>
+
+                                {/* Password & Re-enter Password (not required for Google Sign-Up) */}
                                 {!isGoogleSignup && (
-                                <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
-                                    <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
-                                        Password
-                                    </Text>
-
-                                    <View
-                                        className={`${
-                                            isSmallDevice ? "h-[42px]" : "h-[46px]"
-                                        } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 bg-white`}
-                                    >
-                                        <Ionicons
-                                            name="lock-closed-outline"
-                                            size={isSmallDevice ? 16 : 18}
-                                            color="#94A3B8"
-                                        />
-
-                                        <TextInput
-                                            className="ml-2 flex-1 h-full text-[14px] text-[#344054]"
-                                            style={{ height: "100%" }}
+                                    <>
+                                        <FormField
+                                            label="Password"
+                                            icon="lock-closed-outline"
                                             placeholder="Create password (min 8 characters)"
-                                            placeholderTextColor="#9AA39D"
                                             value={password}
                                             onChangeText={setPassword}
-                                            secureTextEntry={!showPassword}
                                             autoCapitalize="none"
                                             autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
                                         />
 
-                                        <TouchableOpacity
-                                            onPress={() => setShowPassword(!showPassword)}
-                                            className="p-1"
-                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        >
-                                            <Ionicons
-                                                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                                                size={isSmallDevice ? 16 : 18}
-                                                color="#94A3B8"
-                                            />
-                                        </TouchableOpacity>
-                                    </View>
-                                </View>
+                                        <FormField
+                                            label="Re-enter Password"
+                                            icon="lock-closed-outline"
+                                            placeholder="Re-enter your password"
+                                            value={confirmPassword}
+                                            onChangeText={setConfirmPassword}
+                                            autoCapitalize="none"
+                                            autoComplete="new-password"
+                                            isPassword
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                    </>
                                 )}
 
-                                {/* National ID Card Required Info Box */}
+                                {/* Verification Document Required Info Box */}
                                 <View className="mb-4 rounded-[12px] border border-[#BFDBFE] bg-[#EFF6FF] p-3.5">
                                     <Text className="mb-1 text-[13px] font-bold text-[#1D4ED8]">
-                                        National ID Card Required
+                                        {docLabel} Required
                                     </Text>
                                     <Text className="text-[11px] leading-[16px] text-[#2563EB]">
-                                        Upload a clear photo of your National Identity Card (front side).
+                                        Upload clear photos of both the front and back sides of your {docLabel.toLowerCase()}.
                                     </Text>
                                 </View>
 
                                 {isTransporter && (
                                     <View className="mb-4">
-                                        <Text className="mb-2 font-bold">Vehicle type</Text>
-                                        <View className="flex-row flex-wrap gap-2">
-                                            {vehicleTypes.map(type => (
-                                                <TouchableOpacity key={type} onPress={() => setVehicleType(type)}
-                                                    accessibilityRole="radio" accessibilityState={{ selected: vehicleType === type }}
-                                                    className={vehicleType === type ? "rounded-lg bg-green-200 p-2" : "rounded-lg bg-gray-100 p-2"}>
-                                                    <Text>{type}</Text>
-                                                </TouchableOpacity>
-                                            ))}
+                                        <FormField
+                                            label="Vehicle Type"
+                                            icon="car-outline"
+                                            placeholder="e.g. Lorry, Van, Three-Wheeler"
+                                            value={vehicleType}
+                                            onChangeText={setVehicleType}
+                                            autoCapitalize="words"
+                                            isSmallDevice={isSmallDevice}
+                                        />
+                                        <View className="mb-3.5 flex-row flex-wrap gap-1.5">
+                                            {["Lorry", "Van", "Three-Wheeler", ...vehicleTypes.filter((t) => t !== "Three-Wheeler")].map((type) => {
+                                                const active = vehicleType.trim().toLowerCase() === type.toLowerCase();
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={type}
+                                                        onPress={() => setVehicleType(type)}
+                                                        activeOpacity={0.75}
+                                                        className={`rounded-full border px-2.5 py-1 ${
+                                                            active
+                                                                ? "border-[#176B2C] bg-[#E8F5E9]"
+                                                                : "border-[#E0E5EB] bg-[#F8FAFC]"
+                                                        }`}
+                                                    >
+                                                        <Text
+                                                            className={`text-[11px] font-medium ${
+                                                                active ? "text-[#176B2C]" : "text-[#475569]"
+                                                            }`}
+                                                        >
+                                                            {type}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
                                         </View>
-                                        <Text className="mt-3 mb-2 font-bold">Vehicle number</Text>
-                                        <TextInput value={vehiclePlate} onChangeText={setVehiclePlate}
-                                            autoCapitalize="characters" maxLength={20} placeholder="WP AB-1234"
-                                            className="rounded-lg border border-gray-300 p-3" />
+
+                                        <FormField
+                                            label="Vehicle Number"
+                                            icon="pricetag-outline"
+                                            placeholder="WP AB-1234"
+                                            value={vehiclePlate}
+                                            onChangeText={setVehiclePlate}
+                                            autoCapitalize="characters"
+                                            isSmallDevice={isSmallDevice}
+                                        />
                                     </View>
                                 )}
 
-                                {/* Upload National ID Card Label */}
-                                <Text className="mb-2 text-[13px] font-semibold text-[#344054]">
-                                    Upload National ID Card
-                                </Text>
+                                <DocumentUploadBox
+                                    label={`Upload ${docLabel} (Front Side)`}
+                                    prompt={`Tap to upload ${docLabel} Front Side`}
+                                    fallbackFileName={`${docLabel} (Front)`}
+                                    asset={documentFront}
+                                    onPress={() => handleUploadDocument("front")}
+                                    isSmallDevice={isSmallDevice}
+                                />
 
-                                {/* Dashed Upload Box */}
-                                <TouchableOpacity
-                                    onPress={handleUploadDocument}
-                                    activeOpacity={0.7}
-                                    className={`mb-4 items-center justify-center rounded-[14px] border border-dashed px-3 ${
-                                        isSmallDevice ? "min-h-[135px] py-3.5" : "min-h-[155px] py-4"
-                                    } ${
-                                        document
-                                            ? "border-[#86C99A] bg-[#F4FBF5]"
-                                            : "border-[#DCE2E8] bg-white"
-                                    }`}
-                                >
-                                    {document ? (
-                                        <>
-                                            <View className="mb-2.5 h-11 w-11 items-center justify-center rounded-full bg-[#E1F4E5]">
-                                                <Ionicons
-                                                    name="document-text-outline"
-                                                    size={23}
-                                                    color="#16853A"
-                                                />
-                                            </View>
-
-                                            <Text
-                                                className="mb-1 max-w-full text-center text-[12px] font-semibold text-[#334155]"
-                                                numberOfLines={2}
-                                            >
-                                                {document.fileName || "National ID photo"}
-                                            </Text>
-
-                                            <Text className="mb-2 text-[10px] text-[#8A96A5]">
-                                                {document.fileSize != null
-                                                    ? `${(document.fileSize / (1024 * 1024)).toFixed(2)} MB`
-                                                    : "File selected"}
-                                            </Text>
-
-                                            <View className="flex-row items-center">
-                                                <Ionicons
-                                                    name="checkmark-circle"
-                                                    size={14}
-                                                    color="#16853A"
-                                                />
-                                                <Text className="ml-1 text-[11px] font-medium text-[#16853A]">
-                                                    Document selected
-                                                </Text>
-                                            </View>
-
-                                            <Text className="mt-1.5 text-[10px] text-[#64748B]">
-                                                Tap to choose another file
-                                            </Text>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <View className="mb-2.5 h-[44px] w-[44px] items-center justify-center rounded-full bg-[#F3F4F6]">
-                                                <Ionicons
-                                                    name="document-attach-outline"
-                                                    size={22}
-                                                    color="#94A3B8"
-                                                />
-                                            </View>
-
-                                            <Text className="mb-1 text-center text-[12px] font-medium text-[#475569]">
-                                                Tap to upload National ID Card
-                                            </Text>
-
-                                            <Text className="text-center text-[10px] text-[#94A3B8]">
-                                                JPG or PNG up to 10 MB
-                                            </Text>
-                                        </>
-                                    )}
-                                </TouchableOpacity>
+                                <DocumentUploadBox
+                                    label={`Upload ${docLabel} (Back Side)`}
+                                    prompt={`Tap to upload ${docLabel} Back Side`}
+                                    fallbackFileName={`${docLabel} (Back)`}
+                                    asset={documentBack}
+                                    onPress={() => handleUploadDocument("back")}
+                                    isSmallDevice={isSmallDevice}
+                                />
 
                                 {/* Validation message */}
                                 {error ? (
@@ -543,8 +586,9 @@ interface FormFieldProps {
     onChangeText: (value: string) => void;
     keyboardType?: "default" | "email-address" | "phone-pad";
     autoCapitalize?: "none" | "sentences" | "words" | "characters";
-    autoComplete?: "name" | "email" | "tel";
+    autoComplete?: "name" | "email" | "tel" | "new-password";
     editable?: boolean;
+    isPassword?: boolean;
     isSmallDevice?: boolean;
 }
 
@@ -558,8 +602,11 @@ const FormField = ({
     autoCapitalize = "sentences",
     autoComplete,
     editable = true,
+    isPassword = false,
     isSmallDevice = false,
 }: FormFieldProps) => {
+    const [hidden, setHidden] = useState(true);
+
     return (
         <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
             <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
@@ -588,10 +635,98 @@ const FormField = ({
                     autoCapitalize={autoCapitalize}
                     autoComplete={autoComplete}
                     editable={editable}
+                    secureTextEntry={isPassword ? hidden : false}
                 />
+
+                {isPassword && (
+                    <TouchableOpacity
+                        onPress={() => setHidden((prev) => !prev)}
+                        className="p-1"
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                        <Ionicons
+                            name={hidden ? "eye-outline" : "eye-off-outline"}
+                            size={isSmallDevice ? 16 : 18}
+                            color="#94A3B8"
+                        />
+                    </TouchableOpacity>
+                )}
             </View>
         </View>
     );
 };
+
+interface DocumentUploadBoxProps {
+    label: string;
+    prompt: string;
+    fallbackFileName: string;
+    asset: ImagePicker.ImagePickerAsset | null;
+    onPress: () => void;
+    isSmallDevice?: boolean;
+}
+
+const DocumentUploadBox = ({
+    label,
+    prompt,
+    fallbackFileName,
+    asset,
+    onPress,
+    isSmallDevice = false,
+}: DocumentUploadBoxProps) => (
+    <>
+        <Text className="mb-2 text-[13px] font-semibold text-[#344054]">
+            {label}
+        </Text>
+
+        <TouchableOpacity
+            onPress={onPress}
+            activeOpacity={0.7}
+            className={`mb-4 items-center justify-center rounded-[14px] border border-dashed px-3 ${
+                isSmallDevice ? "min-h-[120px] py-3" : "min-h-[135px] py-3.5"
+            } ${
+                asset
+                    ? "border-[#86C99A] bg-[#F4FBF5]"
+                    : "border-[#DCE2E8] bg-white"
+            }`}
+        >
+            {asset ? (
+                <>
+                    <View className="mb-2 h-10 w-10 items-center justify-center rounded-full bg-[#E1F4E5]">
+                        <Ionicons name="document-text-outline" size={21} color="#16853A" />
+                    </View>
+                    <Text className="mb-1 max-w-full text-center text-[12px] font-semibold text-[#334155]" numberOfLines={2}>
+                        {asset.fileName || fallbackFileName}
+                    </Text>
+                    <Text className="mb-1.5 text-[10px] text-[#8A96A5]">
+                        {asset.fileSize != null
+                            ? `${(asset.fileSize / (1024 * 1024)).toFixed(2)} MB`
+                            : "File selected"}
+                    </Text>
+                    <View className="flex-row items-center">
+                        <Ionicons name="checkmark-circle" size={14} color="#16853A" />
+                        <Text className="ml-1 text-[11px] font-medium text-[#16853A]">
+                            Document selected
+                        </Text>
+                    </View>
+                    <Text className="mt-1 text-[10px] text-[#64748B]">
+                        Tap to choose another file
+                    </Text>
+                </>
+            ) : (
+                <>
+                    <View className="mb-2 h-[40px] w-[40px] items-center justify-center rounded-full bg-[#F3F4F6]">
+                        <Ionicons name="document-attach-outline" size={20} color="#94A3B8" />
+                    </View>
+                    <Text className="mb-1 text-center text-[12px] font-medium text-[#475569]">
+                        {prompt}
+                    </Text>
+                    <Text className="text-center text-[10px] text-[#94A3B8]">
+                        JPG or PNG up to 10 MB
+                    </Text>
+                </>
+            )}
+        </TouchableOpacity>
+    </>
+);
 
 export default AccountDetailsScreen;

@@ -114,18 +114,19 @@ export async function initializeRoleRecords(
   params: {
     userId: number;
     role: MarketplaceRole;
+    location?: string | null;
     encryptedPlate?: string | null;
     vehicleType?: string;
     avatarUrl?: string | null;
   }
 ): Promise<void> {
-  const { userId, role, encryptedPlate, vehicleType, avatarUrl } = params;
+  const { userId, role, location, encryptedPlate, vehicleType, avatarUrl } = params;
 
   if (role === 'farmer') {
     await conn.execute(
       `INSERT IGNORE INTO farmer_profiles (user_id, farm_location, avatar_url, rating, member_since)
-       VALUES (?, NULL, ?, NULL, DATE_FORMAT(NOW(), '%M %Y'))`,
-      [userId, avatarUrl ?? null]
+       VALUES (?, ?, ?, NULL, DATE_FORMAT(NOW(), '%M %Y'))`,
+      [userId, location ?? null, avatarUrl ?? null]
     );
     await conn.execute(
       `INSERT IGNORE INTO farmer_notification_settings
@@ -184,6 +185,18 @@ export async function ensureAuthSchema(): Promise<void> {
   if (!columnNames.has('auth_provider')) {
     await pool.query(
       "ALTER TABLE users ADD COLUMN auth_provider ENUM('local', 'google') NOT NULL DEFAULT 'local'"
+    );
+  }
+
+  const [docCols] = await pool.query<RowDataPacket[]>(
+    `SELECT COLUMN_NAME
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'identity_documents'`
+  );
+  const docColNames = new Set(docCols.map((c) => c.COLUMN_NAME));
+  if (!docColNames.has('document_back_image_url')) {
+    await pool.query(
+      'ALTER TABLE identity_documents ADD COLUMN document_back_image_url MEDIUMTEXT DEFAULT NULL AFTER document_image_url'
     );
   }
 

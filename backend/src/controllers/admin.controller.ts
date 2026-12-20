@@ -96,6 +96,7 @@ export const getApprovals = async (req: Request, res:Response):Promise<void> =>{
         d.doc_type,
         d.id_number,
         d.document_image_url,
+        d.document_back_image_url,
         d.status,
         d.rejection_reason,
         d.submitted_at,

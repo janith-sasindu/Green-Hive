@@ -15,7 +15,7 @@ export const ACTIVE_JOB_CARDS = {
   deliveryNotePrefix: "Note:",
   receivedByPrefix: "Received by:",
   earningsTitle: "Your Earnings",
-  escrowNotice: "Held by Green Hive · Released on delivery",
+  escrowNotice: "Settles on delivery · Direct payment",
   instructionsTitle: "Special Instructions",
   defaultInstructions: "Handle with care. Keep cool. Arrive by 8 AM for market opening.",
 };
@@ -40,7 +40,7 @@ export const ACTIVE_JOB_ALERTS = {
   }),
   jobAlreadyDelivered: (price: string) => ({
     title: "Job Already Delivered",
-    message: `This shipment has already been successfully delivered and payment of ${price} was released.`,
+    message: `This shipment has already been successfully delivered and payment of ${price} was marked settled.`,
     primaryButtonText: "View Delivery Proof",
     secondaryButtonText: "Close",
   }),
