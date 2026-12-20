@@ -10,10 +10,12 @@ import {
   ROLE_OPTIONS,
   VALID_ROLES,
   VEHICLE_TYPES,
+  EMAIL_VALIDATION_MESSAGE,
   ensureAuthSchema,
   formatAuthUser,
   getJwtSecret,
   initializeRoleRecords,
+  isValidEmail,
   normalizeRole,
   normalizeText,
   signAuthToken,
@@ -129,11 +131,13 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     (typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72);
   const docLabel = role === 'transporter' ? 'Driving License' : 'National ID';
 
+  if (!isValidEmail(email) || email.length > 150) {
+    return EMAIL_VALIDATION_MESSAGE;
+  }
+
   if (
     !name ||
     name.length > 150 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    email.length > 150 ||
     !phone ||
     phone.length > 20 ||
     !location ||
@@ -280,6 +284,10 @@ export const loginAccount = async (req: Request, res: Response) => {
 
   if (!email || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
     return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+  }
+
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
   }
 
   try {
@@ -580,8 +588,8 @@ export const getCurrentUser = async (req: Request, res: Response) => {
  */
 export const forgotPassword = async (req: Request, res: Response) => {
   const email = normalizeText(req.body?.email).toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
   }
 
   try {
@@ -638,7 +646,8 @@ export const resetPassword = async (req: Request, res: Response) => {
   const newPassword = req.body?.newPassword;
 
   if (
-    !email ||
+    !isValidEmail(email) ||
+    email.length > 150 ||
     !/^\d{6}$/.test(code) ||
     typeof newPassword !== 'string' ||
     newPassword.length < 8 ||

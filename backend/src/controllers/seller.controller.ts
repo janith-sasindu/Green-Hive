@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PoolConnection } from 'mysql2/promise';
 import { pool } from '../config/db';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 
 /**
  * Retail Seller module. The server owns the workflow rules (ordering, requirements,
@@ -371,12 +372,16 @@ export const getState = handler(async () => undefined);
 
 export const updateProfile = handler(async (req) => {
   const { phone, email, location, avatarUri } = req.body ?? {};
+  const normalizedEmail = email !== undefined ? String(email).trim().toLowerCase() : undefined;
+  if (normalizedEmail !== undefined && (!isValidEmail(normalizedEmail) || normalizedEmail.length > 150)) {
+    throw new HttpError(400, EMAIL_VALIDATION_MESSAGE);
+  }
   const sellerId = req.sellerId!;
   await withTransaction(async (conn) => {
-    if (phone !== undefined || email !== undefined || location !== undefined) {
+    if (phone !== undefined || normalizedEmail !== undefined || location !== undefined) {
       await conn.query(
         `UPDATE users SET phone = COALESCE(?, phone), email = COALESCE(?, email), location = COALESCE(?, location) WHERE id = ?`,
-        [phone ?? null, email ?? null, location ?? null, sellerId],
+        [phone ?? null, normalizedEmail ?? null, location ?? null, sellerId],
       );
     }
     if (avatarUri !== undefined) {

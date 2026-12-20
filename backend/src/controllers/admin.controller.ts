@@ -4,6 +4,7 @@ import {RowDataPacket, ResultSetHeader} from 'mysql2';
 import {pool} from "../config/db";
 import jwt from "jsonwebtoken";
 import { AuthRequest } from '../middleware/auth.middleware';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 
 export const getAdminHealth = async(
     req:Request,
@@ -476,11 +477,20 @@ export const getDashboardCharts = async (req: Request, res: Response): Promise<v
 export const adminLogin = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-    if (!email || !password) {
+    if (!normalizedEmail || !password) {
       res.status(400).json({
         success: false,
         message: 'Please provide both email and password',
+      });
+      return;
+    }
+
+    if (!isValidEmail(normalizedEmail) || normalizedEmail.length > 150) {
+      res.status(400).json({
+        success: false,
+        message: EMAIL_VALIDATION_MESSAGE,
       });
       return;
     }
@@ -490,7 +500,7 @@ export const adminLogin = async (req: Request, res: Response): Promise<void> => 
       `SELECT id, name, email, phone, password_hash, role, location, status
        FROM users 
        WHERE email = ?`,
-      [email]
+      [normalizedEmail]
     );
 
     if (users.length === 0) {
@@ -791,8 +801,9 @@ export const createAdmin = async (req: Request, res: Response): Promise<void> =>
   const connection = await pool.getConnection();
   try {
     const { name, email, phone, password, admin_role, location } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-    if (!name || !email || !password) {
+    if (!name || !normalizedEmail || !password) {
       res.status(400).json({
         success: false,
         message: 'Name, email, and password are required',
@@ -800,9 +811,17 @@ export const createAdmin = async (req: Request, res: Response): Promise<void> =>
       return;
     }
 
+    if (!isValidEmail(normalizedEmail) || normalizedEmail.length > 150) {
+      res.status(400).json({
+        success: false,
+        message: EMAIL_VALIDATION_MESSAGE,
+      });
+      return;
+    }
+
     const [existing] = await connection.query<RowDataPacket[]>(
       `SELECT id FROM users WHERE email = ?`,
-      [email]
+      [normalizedEmail]
     );
 
     if (existing.length > 0) {
@@ -821,7 +840,7 @@ export const createAdmin = async (req: Request, res: Response): Promise<void> =>
     const [userResult] = await connection.query<ResultSetHeader>(
       `INSERT INTO users (name, email, phone, password_hash, role, location, verified, status)
        VALUES (?, ?, ?, ?, 'admin', ?, TRUE, 'active')`,
-      [name, email, phone || '', passwordHash, location || 'Headquarters']
+      [name, normalizedEmail, phone || '', passwordHash, location || 'Headquarters']
     );
 
     const newUserId = userResult.insertId;
@@ -944,11 +963,20 @@ export const updateUserStatus = async (req: Request, res: Response): Promise<voi
 export const createUserManually = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, phone, role, location, status } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-    if (!name || !email || !role) {
+    if (!name || !normalizedEmail || !role) {
       res.status(400).json({
         success: false,
         message: 'Name, email, and role are required',
+      });
+      return;
+    }
+
+    if (!isValidEmail(normalizedEmail) || normalizedEmail.length > 150) {
+      res.status(400).json({
+        success: false,
+        message: EMAIL_VALIDATION_MESSAGE,
       });
       return;
     }
@@ -960,7 +988,7 @@ export const createUserManually = async (req: Request, res: Response): Promise<v
     const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO users (name, email, phone, password_hash, role, location, verified, status)
        VALUES (?, ?, ?, ?, ?, ?, FALSE, ?)`,
-      [name, email, phone || '', passwordHash, role, location || '', status || 'active']
+      [name, normalizedEmail, phone || '', passwordHash, role, location || '', status || 'active']
     );
 
     res.status(201).json({

@@ -25,6 +25,7 @@ import {
 } from "../../api/authApi";
 import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
 import { showAlert } from "../../utils/platformAlert";
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from "../../utils/validation";
 import { setSession } from "../../api/client";
 
 
@@ -122,8 +123,8 @@ const AccountDetailsScreen = ({
             return;
         }
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            setError("Please enter a valid email address.");
+        if (!isValidEmail(email) || email.trim().length > 150) {
+            setError(EMAIL_VALIDATION_MESSAGE);
             return;
         }
 

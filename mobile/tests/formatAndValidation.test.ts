@@ -58,11 +58,17 @@ describe('form validation', () => {
     expect(isValidPhone('+9471234567')).toBe(false);
   });
 
-  it('checks the shape of an email address', () => {
+  it('checks the shape and domain TLD of an email address', () => {
     expect(isValidEmail('amara@colombofresh.lk')).toBe(true);
     expect(isValidEmail(' amara@colombofresh.lk ')).toBe(true);
+    expect(isValidEmail('user@example.com')).toBe(true);
     expect(isValidEmail('amara@')).toBe(false);
     expect(isValidEmail('not an email')).toBe(false);
+    expect(isValidEmail('user#example.com')).toBe(false);
+    expect(isValidEmail('user@example.cox')).toBe(false);
+    expect(isValidEmail('user@gmail.con')).toBe(false);
+    expect(isValidEmail('user@example..com')).toBe(false);
+    expect(isValidEmail('.user@example.com')).toBe(false);
   });
 
   it('accepts only positive numbers', () => {

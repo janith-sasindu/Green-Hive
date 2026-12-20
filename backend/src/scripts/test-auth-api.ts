@@ -336,9 +336,9 @@ async function main() {
 
   try {
     const suffix = Date.now();
-    const farmerEmail = `auth_farmer_${suffix}@greenhive.test`;
-    const sellerEmail = `auth_seller_${suffix}@greenhive.test`;
-    const transporterEmail = `auth_transporter_${suffix}@greenhive.test`;
+    const farmerEmail = `auth_farmer_${suffix}@example.com`;
+    const sellerEmail = `auth_seller_${suffix}@example.com`;
+    const transporterEmail = `auth_transporter_${suffix}@example.com`;
     createdEmails.push(farmerEmail, sellerEmail, transporterEmail, 'google_seller_test@example.com');
 
     // 1. GET /api/auth/roles
@@ -352,10 +352,34 @@ async function main() {
       rolesRes.json
     );
 
-    // 2. Reject invalid image magic bytes, missing back photo, & missing transporter vehicle details
+    // 2. Reject invalid email format/TLD, invalid image magic bytes, missing back photo, & missing transporter vehicle details
+    const invalidFormatRes = await call(baseUrl, 'POST', '/register', {
+      fullName: 'Invalid Email Format',
+      email: 'user#example.com',
+      phone: '0771234567',
+      location: 'Kandy',
+      role: 'farmer',
+      password: 'Password123',
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
+    });
+    check('POST /register rejects email missing @ (user#example.com)', invalidFormatRes.status === 400, invalidFormatRes);
+
+    const invalidTldRes = await call(baseUrl, 'POST', '/register', {
+      fullName: 'Invalid Email TLD',
+      email: 'user@example.cox',
+      phone: '0771234567',
+      location: 'Kandy',
+      role: 'farmer',
+      password: 'Password123',
+      documentFront: VALID_PNG_DATA_URI,
+      documentBack: VALID_PNG_DATA_URI,
+    });
+    check('POST /register rejects invalid TLD (user@example.cox)', invalidTldRes.status === 400, invalidTldRes);
+
     const badPhotoRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Bad Photo',
-      email: `bad_${suffix}@greenhive.test`,
+      email: `bad_${suffix}@example.com`,
       phone: '0771234567',
       location: 'Kandy',
       role: 'farmer',
@@ -367,7 +391,7 @@ async function main() {
 
     const missingBackRes = await call(baseUrl, 'POST', '/register', {
       fullName: 'Missing Back',
-      email: `noback_${suffix}@greenhive.test`,
+      email: `noback_${suffix}@example.com`,
       phone: '0771234567',
       location: 'Kandy',
       role: 'farmer',

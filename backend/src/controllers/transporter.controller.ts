@@ -3,6 +3,7 @@ import { encryptVehiclePlate, decryptVehiclePlate } from '../config/vehiclePlate
 import { Request, Response } from 'express';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 import {
   DEFAULT_TRANSPORTER_PROFILE,
   DEFAULT_BANK_DETAILS,
@@ -1538,13 +1539,13 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
       return res.status(400).json({ success: false, message: PROFILE_VALIDATION_MESSAGES.invalidPhone });
     }
 
-    if (email && (!email.includes('@') || !email.includes('.'))) {
-      return res.status(400).json({ success: false, message: PROFILE_VALIDATION_MESSAGES.invalidEmail });
+    if (email !== undefined && (!isValidEmail(email) || String(email).trim().length > 150)) {
+      return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
     }
 
     const trimmedName = name.trim();
     const trimmedPhone = phone ? phone.trim() : '';
-    const trimmedEmail = email ? email.trim() : '';
+    const trimmedEmail = email ? String(email).trim().toLowerCase() : '';
     const trimmedLocation = baseLocation ? baseLocation.trim() : '';
     const trimmedVehicle = vehicleType == null ? null : await vehicleTypeForUpdate(transporterId, vehicleType);
     if (vehicleType != null && !trimmedVehicle) {

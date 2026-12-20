@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { UserPlus, X, Shield, Loader2, RefreshCw, AlertCircle } from 'lucide-react';
 import { getAdmins, createAdminAccount } from '../services/api';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/validation';
 
 export default function ManageAdminsPage() {
   const [admins, setAdmins] = useState<any[]>([]);
@@ -43,6 +44,10 @@ export default function ManageAdminsPage() {
   const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAdmin.name || !newAdmin.email || !newAdmin.password) return;
+    if (!isValidEmail(newAdmin.email)) {
+      alert(EMAIL_VALIDATION_MESSAGE);
+      return;
+    }
 
     try {
       setSubmitting(true);
