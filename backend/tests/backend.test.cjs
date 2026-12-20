@@ -436,7 +436,14 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await call('POST', '/create-admin', 400, {});
     await call('POST', '/create-admin', 201, { email: 'created-admin@test.invalid', name: 'Created admin', password: credentials.password });
     await call('POST', '/users', 400, {});
-    await call('POST', '/users', 201, { email: 'created-farmer@test.invalid', name: 'Created farmer', role: 'farmer' });
+    const created = { email: 'created-farmer@test.invalid', name: 'Created farmer', role: 'farmer' };
+    for (const password of [undefined, 'short', '        ', 'x'.repeat(73)]) {
+      await call('POST', '/users', 400, { ...created, password });
+    }
+    const login = { email: created.email, password: credentials.password };
+    await call('POST', '/users', 400, { ...created, ...login, role: 'admin' });
+    await call('POST', '/users', 201, { ...created, ...login });
+    await status('POST', '/api/auth/login', 200, { body: login });
     const doc = await row('SELECT id FROM identity_documents WHERE user_id=?', [farmer.id]);
     await call('PATCH', '/approvals/' + doc.id + '/status', 400, { status: 'bad' });
     await call('PATCH', '/approvals/' + doc.id + '/status', 200, { status: 'approved' });
