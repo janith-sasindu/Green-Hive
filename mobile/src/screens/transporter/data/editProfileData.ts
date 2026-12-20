@@ -15,7 +15,7 @@ export const EDIT_PROFILE_MESSAGES = {
     },
     invalidEmail: {
       title: "Invalid Email",
-      message: "Please enter a valid email address.",
+      message: "Please enter a valid email address (e.g. user@example.com).",
     },
     missingVehicle: {
       title: "Missing Vehicle Type",
