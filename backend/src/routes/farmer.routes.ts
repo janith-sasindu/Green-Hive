@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { MarketplaceRequest, requireMarketplaceRole } from '../middleware/marketplaceAuth';
 import { pool } from '../config/db';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 import {
   loginFarmer,
   getFarmerProfile,
@@ -155,7 +156,10 @@ router.put('/profile', async (req: MarketplaceRequest, res, next) => {
   const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const phone = typeof req.body.phone === 'string' ? req.body.phone.trim() : '';
   const location = typeof req.body.location === 'string' ? req.body.location.trim() : '';
-  if (!name || name.length > 150 || !email.includes('@') || email.length > 150 || phone.length > 20 || location.length > 150) {
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ message: EMAIL_VALIDATION_MESSAGE });
+  }
+  if (!name || name.length > 150 || phone.length > 20 || location.length > 150) {
     return res.status(400).json({ message: 'Enter valid profile details.' });
   }
   try {

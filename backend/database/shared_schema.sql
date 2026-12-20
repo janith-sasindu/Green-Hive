@@ -81,20 +81,6 @@ CREATE TABLE IF NOT EXISTS admin_accounts (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS identity_documents (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL,
-  doc_type VARCHAR(100) NOT NULL,
-  id_number VARCHAR(100) DEFAULT NULL,
-  document_image_url MEDIUMTEXT,
-  status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
-  rejection_reason TEXT,
-  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  reviewed_at TIMESTAMP NULL DEFAULT NULL,
-  INDEX idx_identity_status_submitted (status, submitted_at),
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS transporter_profiles (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL UNIQUE,

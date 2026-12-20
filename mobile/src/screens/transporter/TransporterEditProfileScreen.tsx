@@ -19,6 +19,7 @@ import * as ImagePicker from "expo-image-picker";
 import { SmoothScrollView } from "../../components/common/SmoothScrollView";
 import { ThemedAlertModal, ThemedAlertModalType } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { isValidEmail } from "../../utils/validation";
 import {
   MOCK_TRANSPORTER_PROFILE,
   VEHICLE_PRESETS,
@@ -268,7 +269,7 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
       return;
     }
 
-    if (!trimmedEmail || !trimmedEmail.includes("@") || !trimmedEmail.includes(".")) {
+    if (!trimmedEmail || !isValidEmail(trimmedEmail) || trimmedEmail.length > 150) {
       showAlert(
         EDIT_PROFILE_MESSAGES.validation.invalidEmail.title,
         EDIT_PROFILE_MESSAGES.validation.invalidEmail.message,

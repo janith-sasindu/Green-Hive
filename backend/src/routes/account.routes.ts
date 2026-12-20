@@ -14,14 +14,14 @@ const router = Router();
 // Welcome / Role Selection / Auth Capabilities
 router.get("/roles", getAuthRoles);
 
-// Account Registration (supports up to 10 MB front & back verification photos encoded as base64)
-router.post("/register", json({ limit: "30mb" }), registerAccount);
+// Account Registration
+router.post("/register", json(), registerAccount);
 
 // Email + Password Login
 router.post("/login", json(), loginAccount);
 
-// Google Sign-In & Sign-Up (supports up to 10 MB front & back verification photos when completing signup)
-router.post("/google", json({ limit: "30mb" }), googleAuth);
+// Google Sign-In & Sign-Up
+router.post("/google", json(), googleAuth);
 
 // Current Authenticated Session
 router.get("/me", getCurrentUser);

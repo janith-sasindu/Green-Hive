@@ -10,14 +10,15 @@ import {
   ROLE_OPTIONS,
   VALID_ROLES,
   VEHICLE_TYPES,
+  EMAIL_VALIDATION_MESSAGE,
   ensureAuthSchema,
   formatAuthUser,
   getJwtSecret,
   initializeRoleRecords,
+  isValidEmail,
   normalizeRole,
   normalizeText,
   signAuthToken,
-  validateIdPhotoDataUri,
 } from '../utils/authHelpers';
 
 export interface GoogleUserProfile {
@@ -110,30 +111,23 @@ interface AccountValidationParams {
   role: MarketplaceRole | null;
   vehicleType: string;
   plate: string;
-  documentFront: string;
-  documentBack: string;
   password?: unknown;
   requirePassword: boolean;
 }
 
-function getVerificationDocType(role: MarketplaceRole): 'Driving License' | 'National ID Card' {
-  return role === 'transporter' ? 'Driving License' : 'National ID Card';
-}
-
 function validateRegistrationFields(params: AccountValidationParams): string | null {
-  const { name, email, phone, location, role, vehicleType, plate, documentFront, documentBack, password, requirePassword } = params;
-  const frontCheck = validateIdPhotoDataUri(documentFront);
-  const backCheck = validateIdPhotoDataUri(documentBack);
+  const { name, email, phone, location, role, vehicleType, plate, password, requirePassword } = params;
   const passwordValid =
     !requirePassword ||
     (typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72);
-  const docLabel = role === 'transporter' ? 'Driving License' : 'National ID';
+
+  if (!isValidEmail(email) || email.length > 150) {
+    return EMAIL_VALIDATION_MESSAGE;
+  }
 
   if (
     !name ||
     name.length > 150 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    email.length > 150 ||
     !phone ||
     phone.length > 20 ||
     !location ||
@@ -141,11 +135,9 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
     location.length > 150 ||
     !role ||
     !VALID_ROLES.has(role) ||
-    !passwordValid ||
-    !frontCheck.valid ||
-    !backCheck.valid
+    !passwordValid
   ) {
-    return `Enter valid account details, location, and upload both front and back ${docLabel} JPG/PNG photos (up to 10 MB each).`;
+    return 'Enter valid account details, phone number, location, and password (8+ characters).';
   }
 
   if (
@@ -160,7 +152,7 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
 
 /**
  * POST /api/auth/register
- * Registers a Farmer, Retail Seller, or Transporter with front & back verification documents.
+ * Registers a Farmer, Retail Seller, or Transporter account.
  */
 export const registerAccount = async (req: Request, res: Response) => {
   const name = normalizeText(req.body?.fullName);
@@ -171,8 +163,6 @@ export const registerAccount = async (req: Request, res: Response) => {
   const password = req.body?.password;
   const vehicleType = normalizeText(req.body?.vehicleType);
   const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-  const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
-  const documentBack = normalizeText(req.body?.documentBack);
 
   const validationError = validateRegistrationFields({
     name,
@@ -182,8 +172,6 @@ export const registerAccount = async (req: Request, res: Response) => {
     role,
     vehicleType,
     plate,
-    documentFront,
-    documentBack,
     password,
     requirePassword: true,
   });
@@ -191,7 +179,7 @@ export const registerAccount = async (req: Request, res: Response) => {
   if (validationError || !role) {
     return res.status(400).json({
       success: false,
-      message: validationError || 'Enter valid account details, location, and front & back verification photos up to 10 MB.',
+      message: validationError || 'Enter valid account details and location.',
     });
   }
 
@@ -199,22 +187,16 @@ export const registerAccount = async (req: Request, res: Response) => {
     await ensureAuthSchema();
     const hash = await bcrypt.hash(password, 12);
     const encryptedPlate = role === 'transporter' ? encryptVehiclePlate(plate) : null;
-    const docType = getVerificationDocType(role);
 
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
 
       const [result] = await conn.execute<ResultSetHeader>(
-        'INSERT INTO users (name, email, phone, password_hash, role, location) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO users (name, email, phone, password_hash, role, location, verified) VALUES (?, ?, ?, ?, ?, ?, 1)',
         [name, email, phone, hash, role, location]
       );
       const userId = result.insertId;
-
-      await conn.execute(
-        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
-        [userId, docType, documentFront, documentBack]
-      );
 
       await initializeRoleRecords(conn, {
         userId,
@@ -240,7 +222,7 @@ export const registerAccount = async (req: Request, res: Response) => {
           phone,
           role,
           location,
-          verified: 0,
+          verified: 1,
           auth_provider: 'local',
         }),
       });
@@ -280,6 +262,10 @@ export const loginAccount = async (req: Request, res: Response) => {
 
   if (!email || typeof password !== 'string' || !password || Buffer.byteLength(password) > 72) {
     return res.status(401).json({ success: false, message: 'Invalid email or password.' });
+  }
+
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
   }
 
   try {
@@ -417,11 +403,9 @@ export const googleAuth = async (req: Request, res: Response) => {
     const location = normalizeText(req.body?.location);
     const vehicleType = normalizeText(req.body?.vehicleType);
     const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
-    const documentFront = normalizeText(req.body?.documentFront ?? req.body?.document);
-    const documentBack = normalizeText(req.body?.documentBack);
 
     // First step of Google Sign-Up: prompt AccountDetailsScreen (no password required)
-    if (!phone && !documentFront && !documentBack) {
+    if (!phone && !location) {
       return res.status(200).json({
         success: true,
         needsAccountDetails: true,
@@ -437,8 +421,6 @@ export const googleAuth = async (req: Request, res: Response) => {
       role: requestedRole,
       vehicleType,
       plate,
-      documentFront,
-      documentBack,
       requirePassword: false,
     });
 
@@ -450,7 +432,6 @@ export const googleAuth = async (req: Request, res: Response) => {
     }
 
     const encryptedPlate = requestedRole === 'transporter' ? encryptVehiclePlate(plate) : null;
-    const docType = getVerificationDocType(requestedRole);
 
     const conn = await pool.getConnection();
     try {
@@ -458,15 +439,10 @@ export const googleAuth = async (req: Request, res: Response) => {
 
       const [insertResult] = await conn.execute<ResultSetHeader>(
         `INSERT INTO users (name, email, phone, password_hash, role, location, google_id, auth_provider, verified, status)
-         VALUES (?, ?, ?, NULL, ?, ?, ?, 'google', 0, 'active')`,
+         VALUES (?, ?, ?, NULL, ?, ?, ?, 'google', 1, 'active')`,
         [fullName.slice(0, 150), googleProfile.email, phone, requestedRole, location, googleProfile.googleId]
       );
       const userId = insertResult.insertId;
-
-      await conn.execute(
-        'INSERT INTO identity_documents (user_id, doc_type, document_image_url, document_back_image_url) VALUES (?, ?, ?, ?)',
-        [userId, docType, documentFront, documentBack]
-      );
 
       await initializeRoleRecords(conn, {
         userId,
@@ -491,7 +467,7 @@ export const googleAuth = async (req: Request, res: Response) => {
           phone,
           role: requestedRole,
           location,
-          verified: 0,
+          verified: 1,
           auth_provider: 'google',
         }),
       });
@@ -512,7 +488,7 @@ export const googleAuth = async (req: Request, res: Response) => {
 
 /**
  * GET /api/auth/me
- * Returns the authenticated user's profile and ID verification status.
+ * Returns the authenticated user's profile.
  */
 export const getCurrentUser = async (req: Request, res: Response) => {
   const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
@@ -534,25 +510,14 @@ export const getCurrentUser = async (req: Request, res: Response) => {
   }
 
   try {
-    const [[userRows], [docRows]] = await Promise.all([
-      pool.execute<RowDataPacket[]>(
-        `SELECT id, name, email, phone, role, location, verified, status
-         FROM users
-         WHERE id = ?
-         LIMIT 1`,
-        [userId]
-      ),
-      pool.execute<RowDataPacket[]>(
-        `SELECT doc_type, status AS document_status, rejection_reason
-         FROM identity_documents
-         WHERE user_id = ?
-         ORDER BY submitted_at DESC, id DESC
-         LIMIT 1`,
-        [userId]
-      ),
-    ]);
+    const [userRows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, name, email, phone, role, location, verified, status, auth_provider
+       FROM users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId]
+    );
     const user = userRows[0];
-    const latestDoc = docRows[0];
 
     if (!user || !VALID_ROLES.has(user.role as MarketplaceRole) || user.status !== 'active') {
       return res.status(403).json({ success: false, message: 'This account is unavailable.' });
@@ -563,9 +528,6 @@ export const getCurrentUser = async (req: Request, res: Response) => {
       user: {
         ...formatAuthUser(user),
         status: user.status,
-        documentType: latestDoc?.doc_type || null,
-        documentStatus: latestDoc?.document_status || null,
-        rejectionReason: latestDoc?.rejection_reason || null,
       },
     });
   } catch (error) {
@@ -580,8 +542,8 @@ export const getCurrentUser = async (req: Request, res: Response) => {
  */
 export const forgotPassword = async (req: Request, res: Response) => {
   const email = normalizeText(req.body?.email).toLowerCase();
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ success: false, message: 'Please enter a valid email address.' });
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
   }
 
   try {
@@ -638,7 +600,8 @@ export const resetPassword = async (req: Request, res: Response) => {
   const newPassword = req.body?.newPassword;
 
   if (
-    !email ||
+    !isValidEmail(email) ||
+    email.length > 150 ||
     !/^\d{6}$/.test(code) ||
     typeof newPassword !== 'string' ||
     newPassword.length < 8 ||

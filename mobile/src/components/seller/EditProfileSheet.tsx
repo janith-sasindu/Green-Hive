@@ -4,7 +4,7 @@ import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { DISTRICTS } from '../../constants/districts';
 import { useSeller } from '../../context/SellerContext';
-import { isValidEmail, isValidPhone } from '../../utils/validation';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail, isValidPhone } from '../../utils/validation';
 import { BottomSheet } from './BottomSheet';
 import { useSellerTheme } from './theme';
 import { FormField, PrimaryButton, SecondaryButton, ink } from './ui';
@@ -34,7 +34,7 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
   }, [visible, profile]);
 
   const phoneError = isValidPhone(phone) ? undefined : 'Enter a valid phone number, e.g. +94 71 234 5678.';
-  const emailError = isValidEmail(email) ? undefined : 'Enter a valid email address.';
+  const emailError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
   const locationError = location.trim().length >= 2 ? undefined : 'Enter your location (city or district).';
 
   const handleSave = () => {

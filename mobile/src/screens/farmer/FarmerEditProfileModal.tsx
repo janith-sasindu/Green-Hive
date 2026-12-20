@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { isValidEmail, isValidPhone } from "../../utils/validation";
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail, isValidPhone } from "../../utils/validation";
 import { FarmerPhotoSourceModal } from "./FarmerPhotoSourceModal";
 
 export interface FarmerProfileData {
@@ -197,7 +197,7 @@ export const FarmerEditProfileModal = ({
   const trimmedLocation = location.trim();
   const nameError = trimmedName ? undefined : "Enter your full name.";
   const phoneError = isValidPhone(phone) ? undefined : "Enter a valid phone number.";
-  const emailError = isValidEmail(email) ? undefined : "Enter a valid email address.";
+  const emailError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
   const locationError = trimmedLocation ? undefined : "Enter your farm location.";
 
   const handleSave = () => {

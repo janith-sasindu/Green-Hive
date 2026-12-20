@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { UserItem } from '../data/mockData';
 import { getUsers, createUser } from '../services/api';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/validation';
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserItem[]>([]);
@@ -84,6 +85,10 @@ export default function UsersPage() {
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUser.name.trim() || !newUser.email.trim()) return;
+    if (!isValidEmail(newUser.email)) {
+      alert(EMAIL_VALIDATION_MESSAGE);
+      return;
+    }
 
     try {
       setSubmitting(true);

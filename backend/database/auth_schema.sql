@@ -3,6 +3,8 @@
 -- Supports Password Reset OTPs & Google OAuth metadata
 -- ========================================================
 
+DROP TABLE IF EXISTS identity_documents;
+
 CREATE TABLE IF NOT EXISTS password_resets (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,

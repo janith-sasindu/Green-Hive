@@ -14,7 +14,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import * as ImagePicker from "expo-image-picker";
 import { vehicleTypes } from "../../constants/vehicleTypes";
 import { DISTRICTS } from "../../constants/districts";
 import {
@@ -25,10 +24,8 @@ import {
 } from "../../api/authApi";
 import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
 import { showAlert } from "../../utils/platformAlert";
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from "../../utils/validation";
 import { setSession } from "../../api/client";
-
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 interface AccountDetailsScreenProps {
     navigation: any;
@@ -57,57 +54,12 @@ const AccountDetailsScreen = ({
     const [password, setPassword] = useState("");
     const [confirmPassword, setConfirmPassword] = useState("");
     const [error, setError] = useState("");
-    const [documentFront, setDocumentFront] =
-        useState<ImagePicker.ImagePickerAsset | null>(null);
-    const [documentBack, setDocumentBack] =
-        useState<ImagePicker.ImagePickerAsset | null>(null);
     const [vehicleType, setVehicleType] = useState("");
     const [vehiclePlate, setVehiclePlate] = useState("");
     const isTransporter = role.toLowerCase().includes("transporter");
-    const docLabel = isTransporter ? "Driving License" : "National ID Card";
     const [uploading, setUploading] = useState(false);
     const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
     const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
-
-    const pickPhoto = async (side: "front" | "back", camera: boolean) => {
-        try {
-            if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-                Alert.alert("Camera access required", "Allow camera access or choose a photo from your library.");
-                return;
-            }
-            const options = { base64: true, quality: 0.85, mediaTypes: ["images"] as ImagePicker.MediaType[] };
-            const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-            if (result.canceled) return;
-            const photo = result.assets[0];
-            if (!photo.base64 || photo.base64.length > Math.ceil(MAX_FILE_SIZE / 3) * 4) {
-                Alert.alert("Photo unavailable", "Choose a JPG or PNG photo up to 10 MB.");
-                return;
-            }
-            if (side === "front") {
-                setDocumentFront(photo);
-            } else {
-                setDocumentBack(photo);
-            }
-        } catch {
-            Alert.alert("Upload error", "Unable to select your photo. Please try again.");
-        }
-    };
-
-    const handleUploadDocument = (side: "front" | "back") => {
-        if (Platform.OS === "web") {
-            void pickPhoto(side, false);
-            return;
-        }
-        Alert.alert(
-            `${docLabel} (${side === "front" ? "Front Side" : "Back Side"})`,
-            "Choose a photo source.",
-            [
-                { text: "Camera", onPress: () => void pickPhoto(side, true) },
-                { text: "Photo library", onPress: () => void pickPhoto(side, false) },
-                { text: "Cancel", style: "cancel" },
-            ]
-        );
-    };
 
     const handleContinue = async () => {
         setError("");
@@ -122,8 +74,8 @@ const AccountDetailsScreen = ({
             return;
         }
 
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-            setError("Please enter a valid email address.");
+        if (!isValidEmail(email) || email.trim().length > 150) {
+            setError(EMAIL_VALIDATION_MESSAGE);
             return;
         }
 
@@ -159,22 +111,6 @@ const AccountDetailsScreen = ({
             }
         }
 
-        if (!documentFront || !documentBack) {
-            const sidePrompt = !documentFront && !documentBack
-                ? "front and back photos"
-                : !documentFront
-                  ? "the front side photo"
-                  : "the back side photo";
-            setError(`Please upload ${sidePrompt} of your ${docLabel} to continue.`);
-            if (Platform.OS !== "web") {
-                Alert.alert(
-                    `${docLabel} required`,
-                    `Please upload clear photos of both front and back sides of your ${docLabel}.`
-                );
-            }
-            return;
-        }
-
         if (
             isTransporter &&
             (!/^[A-Za-z0-9 &()/-]{2,60}$/.test(vehicleType.trim()) || !/^[A-Z0-9 -]{3,20}$/i.test(vehiclePlate.trim()))
@@ -186,12 +122,6 @@ const AccountDetailsScreen = ({
         setUploading(true);
         try {
             const roleKey = isTransporter ? "transporter" : role.toLowerCase().includes("seller") ? "seller" : "farmer";
-            const toDataUri = (asset: ImagePicker.ImagePickerAsset) => {
-                const format = asset.base64?.startsWith("iVBOR") ? "png" : "jpeg";
-                return `data:image/${format};base64,${asset.base64}`;
-            };
-            const documentFrontUri = toDataUri(documentFront);
-            const documentBackUri = toDataUri(documentBack);
 
             if (isGoogleSignup) {
                 const result = await authApi.googleAuth({
@@ -204,8 +134,6 @@ const AccountDetailsScreen = ({
                     location: location.trim(),
                     vehicleType: vehicleType.trim(),
                     vehiclePlate: vehiclePlate.trim().toUpperCase(),
-                    documentFront: documentFrontUri,
-                    documentBack: documentBackUri,
                 });
                 if (result.user && result.token) {
                     setSession(result.user, result.token);
@@ -228,8 +156,6 @@ const AccountDetailsScreen = ({
                 role: roleKey,
                 vehicleType: vehicleType.trim(),
                 vehiclePlate: vehiclePlate.trim().toUpperCase(),
-                documentFront: documentFrontUri,
-                documentBack: documentBackUri,
             });
             if (result.user && result.token) {
                 setSession(result.user, result.token);
@@ -331,7 +257,7 @@ const AccountDetailsScreen = ({
                                     <View className="mb-4 flex-row items-start rounded-[12px] border border-[#BBF7D0] bg-[#F0FDF4] p-3">
                                         <Ionicons name="logo-google" size={16} color="#166534" style={{ marginTop: 2 }} />
                                         <Text className="ml-2 flex-1 text-[12px] leading-[17px] text-[#166534]">
-                                            Google account verified. No password is needed—just complete your details and upload your National ID.
+                                            Google account verified. No password is needed—just complete your details to finish signing up.
                                         </Text>
                                     </View>
                                 )}
@@ -444,16 +370,6 @@ const AccountDetailsScreen = ({
                                     </>
                                 )}
 
-                                {/* Verification Document Required Info Box */}
-                                <View className="mb-4 rounded-[12px] border border-[#BFDBFE] bg-[#EFF6FF] p-3.5">
-                                    <Text className="mb-1 text-[13px] font-bold text-[#1D4ED8]">
-                                        {docLabel} Required
-                                    </Text>
-                                    <Text className="text-[11px] leading-[16px] text-[#2563EB]">
-                                        Upload clear photos of both the front and back sides of your {docLabel.toLowerCase()}.
-                                    </Text>
-                                </View>
-
                                 {isTransporter && (
                                     <View className="mb-4">
                                         <FormField
@@ -502,24 +418,6 @@ const AccountDetailsScreen = ({
                                         />
                                     </View>
                                 )}
-
-                                <DocumentUploadBox
-                                    label={`Upload ${docLabel} (Front Side)`}
-                                    prompt={`Tap to upload ${docLabel} Front Side`}
-                                    fallbackFileName={`${docLabel} (Front)`}
-                                    asset={documentFront}
-                                    onPress={() => handleUploadDocument("front")}
-                                    isSmallDevice={isSmallDevice}
-                                />
-
-                                <DocumentUploadBox
-                                    label={`Upload ${docLabel} (Back Side)`}
-                                    prompt={`Tap to upload ${docLabel} Back Side`}
-                                    fallbackFileName={`${docLabel} (Back)`}
-                                    asset={documentBack}
-                                    onPress={() => handleUploadDocument("back")}
-                                    isSmallDevice={isSmallDevice}
-                                />
 
                                 {/* Validation message */}
                                 {error ? (
@@ -655,78 +553,5 @@ const FormField = ({
         </View>
     );
 };
-
-interface DocumentUploadBoxProps {
-    label: string;
-    prompt: string;
-    fallbackFileName: string;
-    asset: ImagePicker.ImagePickerAsset | null;
-    onPress: () => void;
-    isSmallDevice?: boolean;
-}
-
-const DocumentUploadBox = ({
-    label,
-    prompt,
-    fallbackFileName,
-    asset,
-    onPress,
-    isSmallDevice = false,
-}: DocumentUploadBoxProps) => (
-    <>
-        <Text className="mb-2 text-[13px] font-semibold text-[#344054]">
-            {label}
-        </Text>
-
-        <TouchableOpacity
-            onPress={onPress}
-            activeOpacity={0.7}
-            className={`mb-4 items-center justify-center rounded-[14px] border border-dashed px-3 ${
-                isSmallDevice ? "min-h-[120px] py-3" : "min-h-[135px] py-3.5"
-            } ${
-                asset
-                    ? "border-[#86C99A] bg-[#F4FBF5]"
-                    : "border-[#DCE2E8] bg-white"
-            }`}
-        >
-            {asset ? (
-                <>
-                    <View className="mb-2 h-10 w-10 items-center justify-center rounded-full bg-[#E1F4E5]">
-                        <Ionicons name="document-text-outline" size={21} color="#16853A" />
-                    </View>
-                    <Text className="mb-1 max-w-full text-center text-[12px] font-semibold text-[#334155]" numberOfLines={2}>
-                        {asset.fileName || fallbackFileName}
-                    </Text>
-                    <Text className="mb-1.5 text-[10px] text-[#8A96A5]">
-                        {asset.fileSize != null
-                            ? `${(asset.fileSize / (1024 * 1024)).toFixed(2)} MB`
-                            : "File selected"}
-                    </Text>
-                    <View className="flex-row items-center">
-                        <Ionicons name="checkmark-circle" size={14} color="#16853A" />
-                        <Text className="ml-1 text-[11px] font-medium text-[#16853A]">
-                            Document selected
-                        </Text>
-                    </View>
-                    <Text className="mt-1 text-[10px] text-[#64748B]">
-                        Tap to choose another file
-                    </Text>
-                </>
-            ) : (
-                <>
-                    <View className="mb-2 h-[40px] w-[40px] items-center justify-center rounded-full bg-[#F3F4F6]">
-                        <Ionicons name="document-attach-outline" size={20} color="#94A3B8" />
-                    </View>
-                    <Text className="mb-1 text-center text-[12px] font-medium text-[#475569]">
-                        {prompt}
-                    </Text>
-                    <Text className="text-center text-[10px] text-[#94A3B8]">
-                        JPG or PNG up to 10 MB
-                    </Text>
-                </>
-            )}
-        </TouchableOpacity>
-    </>
-);
 
 export default AccountDetailsScreen;

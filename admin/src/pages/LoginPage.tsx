@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import logo from '../assets/logo.png';
 import { loginAdmin } from '../services/api';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/validation';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
@@ -20,6 +21,11 @@ export default function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
     if (!email || !password) {
       setErrorMessage('Please fill in both email and password.');
+      return;
+    }
+
+    if (!isValidEmail(email)) {
+      setErrorMessage(EMAIL_VALIDATION_MESSAGE);
       return;
     }
 

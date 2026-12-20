@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 
 export interface AuthenticatedRequest extends Request {
   user?: {
@@ -34,6 +35,14 @@ export const registerFarmer = async (req: Request, res: Response): Promise<void>
       res.status(400).json({
         success: false,
         message: 'Name, email, and password are required',
+      });
+      return;
+    }
+
+    if (!isValidEmail(farmerEmail) || farmerEmail.length > 150) {
+      res.status(400).json({
+        success: false,
+        message: EMAIL_VALIDATION_MESSAGE,
       });
       return;
     }
@@ -154,6 +163,11 @@ export const loginFarmer = async (req: Request, res: Response): Promise<void> =>
 
     if (!farmerEmail || !password) {
       res.status(400).json({ success: false, message: 'Email and password are required' });
+      return;
+    }
+
+    if (!isValidEmail(farmerEmail) || farmerEmail.length > 150) {
+      res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
       return;
     }
 

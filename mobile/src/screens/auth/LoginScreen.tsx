@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { setSession } from "../../api/client";
 import { authApi, extractAuthErrorMessage, getHomeRouteForRole } from "../../api/authApi";
 import { showAuthAlert, useGoogleAuth } from "../../hooks/useGoogleAuth";
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from "../../utils/validation";
 
 interface LoginScreenProps {
     navigation: any;
@@ -80,10 +81,15 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
     // Sign in with email and password
     const handleSignIn = async () => {
         if (!email.trim() || !password) {
-            Alert.alert(
+            showAuthAlert(
                 "Missing information",
                 "Please enter your email and password."
             );
+            return;
+        }
+
+        if (!isValidEmail(email)) {
+            showAuthAlert("Invalid email", EMAIL_VALIDATION_MESSAGE);
             return;
         }
 
@@ -119,6 +125,10 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
             setResetMessage("Please enter your registered email address.");
             return;
         }
+        if (!isValidEmail(resetEmail)) {
+            setResetMessage(EMAIL_VALIDATION_MESSAGE);
+            return;
+        }
         setResetLoading(true);
         setResetMessage("");
         try {
@@ -139,6 +149,10 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
     };
 
     const handleConfirmPasswordReset = async () => {
+        if (!isValidEmail(resetEmail)) {
+            setResetMessage(EMAIL_VALIDATION_MESSAGE);
+            return;
+        }
         if (!resetCode.trim() || newPassword.length < 8) {
             setResetMessage("Enter the 6-digit code and a password of at least 8 characters.");
             return;
@@ -400,9 +414,11 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                         isSmallDevice ? "h-[44px]" : "h-[48px]"
                                     }`}
                                 >
-                                    <Text className="mr-2.5 text-[22px] font-bold text-[#4285F4]">
-                                        G
-                                    </Text>
+                                    <Image
+                                        source={require("../../../google-logo.png")}
+                                        style={{ width: 20, height: 20, marginRight: 10 }}
+                                        resizeMode="contain"
+                                    />
 
                                     <Text className="text-[15px] font-medium text-[#475467]">
                                         {googleLoading ? "Connecting Google..." : "Continue with Google"}
