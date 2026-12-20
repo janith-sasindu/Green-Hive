@@ -977,7 +977,7 @@ export const updateUserStatus = async (req: Request, res: Response): Promise<voi
  */
 export const createUserManually = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, phone, role, location, status } = req.body;
+    const { name, email, phone, role, location, status, password } = req.body;
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
     if (!name || !normalizedEmail || !role) {
@@ -996,9 +996,18 @@ export const createUserManually = async (req: Request, res: Response): Promise<v
       return;
     }
 
-    // Default password for manually created users: Welcome123!
-    const defaultPassword = 'Welcome123!';
-    const passwordHash = await bcrypt.hash(defaultPassword, 10);
+    if (!['farmer', 'seller', 'transporter'].includes(role)) {
+      res.status(400).json({ success: false, message: 'Invalid marketplace role.' });
+      return;
+    }
+    if (typeof password !== 'string' || password.trim().length < 8 || Buffer.byteLength(password) > 72) {
+      res.status(400).json({
+        success: false,
+        message: 'Use at least 8 characters excluding surrounding spaces and at most 72 bytes.',
+      });
+      return;
+    }
+    const passwordHash = await bcrypt.hash(password, 12);
 
     const [result] = await pool.query<ResultSetHeader>(
       `INSERT INTO users (name, email, phone, password_hash, role, location, verified, status)
