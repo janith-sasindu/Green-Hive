@@ -59,8 +59,10 @@ export const getFarmerProfileApi = async (farmerId: number | string) => {
 export interface RequirementItemResponse {
   id: string;
   rawId: number;
+  sellerId: number;
   buyerName: string;
   buyerPhone: string;
+  buyerAvatarUri?: string | null;
   cropName: string;
   category: string;
   requiredQuantity: string;

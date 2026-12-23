@@ -14,6 +14,8 @@
     "test:active-job": "ts-node src/scripts/test-active-jobs-api.ts",
     "test:profile": "ts-node src/scripts/test-profile-api.ts",
     "db:seller": "ts-node src/scripts/setup-seller-db.ts",
+    "db:chat": "ts-node src/scripts/setup-chat-db.ts",
+    "test:chat": "ts-node src/scripts/test-chat-api.ts",
     "db:schema": "ts-node src/scripts/setup-schema-db.ts",
     "db:auth": "ts-node src/scripts/setup-auth-db.ts",
     "test:auth": "ts-node src/scripts/test-auth-api.ts",
@@ -45,10 +47,12 @@
     "express": "^4.19.2",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.9.7",
+    "socket.io": "^4.8.4",
     "stripe": "^23.4.0",
     "typescript": "^5.4.5"
   },
   "devDependencies": {
+    "socket.io-client": "^4.8.4",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0"
   }

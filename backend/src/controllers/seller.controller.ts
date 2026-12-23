@@ -94,6 +94,7 @@ const farmerSummary = (row: Row) => ({
   location: row.farmer_location ?? '',
   rating: num(row.farmer_rating),
   isVerified: Boolean(row.farmer_verified),
+  avatarUri: row.farmer_avatar_url || undefined,
 });
 
 async function buildState(sellerId: number) {
@@ -104,7 +105,8 @@ async function buildState(sellerId: number) {
   const extra = (profileRows as Row[])[0] ?? {};
 
   const FARMER_COLS = `u.name AS farmer_name, u.location AS farmer_location, u.verified AS farmer_verified,
-    COALESCE(fp.rating, 0) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address`;
+    COALESCE(fp.rating, 0) AS farmer_rating, COALESCE(fp.farm_location, u.location, '') AS farm_address,
+    fp.avatar_url AS farmer_avatar_url`;
   const FARMER_JOIN = `LEFT JOIN users u ON u.id = %ID% LEFT JOIN farmer_profiles fp ON fp.user_id = u.id`;
 
   // Marketplace

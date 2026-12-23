@@ -8,6 +8,7 @@ import { RequirementCard } from '../../components/seller/RequirementCard';
 import { FeatherIconName, SellerGradients, useSellerTheme } from '../../components/seller/theme';
 import { Card, PaymentProtectionBanner, Screen, SectionLabel, ink } from '../../components/seller/ui';
 import { useSeller } from '../../context/SellerContext';
+import { useChat } from '../../context/ChatContext';
 import { useSellerNavigation } from '../../hooks/useSellerNavigation';
 import { formatCompactLkr, getGreeting, getInitial } from '../../utils/format';
 import { getRequirementStatus } from '../../utils/sellerWorkflow';
@@ -91,6 +92,7 @@ export const SellerHomeScreen = () => {
   const navigation = useSellerNavigation();
   const theme = useSellerTheme();
   const { profile, orders, requirements, fulfillmentRequests, stats, unreadCount } = useSeller();
+  const { totalUnreadCount: chatUnreadCount } = useChat();
   const [search, setSearch] = useState('');
 
   const openMarket = (query?: string) =>
@@ -229,6 +231,28 @@ export const SellerHomeScreen = () => {
               onPress={() => navigation.navigate('SellerTabs', { screen: 'Transport' })}
             />
           </View>
+          <Card
+            onPress={() => navigation.navigate('Messages')}
+            className="flex-row items-center justify-between px-4 py-3.5"
+          >
+            <View className="flex-row items-center">
+              <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-blue-50 dark:bg-blue-500/20">
+                <Feather name="message-circle" size={20} color="#1565c0" />
+              </View>
+              <View>
+                <Text className={`text-sm font-bold ${ink.strong}`}>Messages</Text>
+                <Text className={`text-xs ${ink.muted}`}>Chat with farmers</Text>
+              </View>
+            </View>
+            <View className="flex-row items-center">
+              {chatUnreadCount > 0 && (
+                <View className="mr-2 rounded-full bg-[#1565c0] px-2.5 py-0.5">
+                  <Text className="text-xs font-bold text-white">{chatUnreadCount} unread</Text>
+                </View>
+              )}
+              <Feather name="chevron-right" size={18} color={theme.iconMuted} />
+            </View>
+          </Card>
         </View>
 
         <View className="mt-4">

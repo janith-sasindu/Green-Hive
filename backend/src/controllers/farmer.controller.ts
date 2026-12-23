@@ -297,6 +297,7 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
         r.seller_id,
         COALESCE(u.name, 'Wholesale Buyer') AS buyer_name,
         COALESCE(u.phone, '') AS buyer_phone,
+        sp.avatar_url AS buyer_avatar_url,
         r.title AS crop_name,
         r.category,
         ${qtyCol} AS quantity_required,
@@ -313,6 +314,7 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
         fr.offered_price_per_kg
       FROM requirement_ads r
       LEFT JOIN users u ON r.seller_id = u.id
+      LEFT JOIN seller_profiles sp ON sp.seller_id = r.seller_id
       LEFT JOIN fulfillment_requests fr ON r.id = fr.requirement_id AND fr.farmer_id = ?
       WHERE r.status = 'active'
       ORDER BY r.created_at DESC
@@ -324,8 +326,10 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
     const formatted = rows.map((r: any) => ({
       id: `REQ-${r.id}`,
       rawId: r.id,
+      sellerId: Number(r.seller_id),
       buyerName: r.buyer_name,
       buyerPhone: r.buyer_phone,
+      buyerAvatarUri: r.buyer_avatar_url || null,
       cropName: r.crop_name,
       category: r.category,
       requiredQuantity: `${Number(r.quantity_required)} ${r.unit}`,

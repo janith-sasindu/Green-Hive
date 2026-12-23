@@ -4,6 +4,7 @@ import { Image, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { useSeller } from '../../context/SellerContext';
+import { useChat } from '../../context/ChatContext';
 import { useSellerNavigation } from '../../hooks/useSellerNavigation';
 import { getInitial } from '../../utils/format';
 import { useSellerTheme } from './theme';
@@ -23,6 +24,7 @@ export const AppHeader = ({ title, showBack = false, action }: AppHeaderProps) =
   const navigation = useSellerNavigation();
   const insets = useSafeAreaInsets();
   const { profile, unreadCount } = useSeller();
+  const { totalUnreadCount: chatUnreadCount } = useChat();
   const theme = useSellerTheme();
 
   return (
@@ -59,16 +61,35 @@ export const AppHeader = ({ title, showBack = false, action }: AppHeaderProps) =
         </Text>
 
         {action ?? (
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Notifications')}
-            hitSlop={HIT_SLOP}
-            accessibilityRole="button"
-            accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-            className="h-9 w-9 items-center justify-center"
-          >
-            <Feather name="bell" size={20} color={theme.icon} />
-            {unreadCount > 0 && <View className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}
-          </TouchableOpacity>
+          <View className="flex-row items-center">
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Messages')}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={chatUnreadCount > 0 ? `Messages, ${chatUnreadCount} unread` : 'Messages'}
+              className="mr-1 h-9 w-9 items-center justify-center"
+            >
+              <Feather name="message-circle" size={20} color={theme.icon} />
+              {chatUnreadCount > 0 && (
+                <View className="absolute right-0.5 top-0.5 min-w-[16px] h-4 items-center justify-center rounded-full bg-[#1565c0] px-1">
+                  <Text className="text-[9px] font-bold text-white">
+                    {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Notifications')}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+              className="h-9 w-9 items-center justify-center"
+            >
+              <Feather name="bell" size={20} color={theme.icon} />
+              {unreadCount > 0 && <View className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500" />}
+            </TouchableOpacity>
+          </View>
         )}
 
         <TouchableOpacity

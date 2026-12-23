@@ -17,6 +17,8 @@ import { RequirementsScreen } from '../screens/seller/RequirementsScreen';
 import { SellerHomeScreen } from '../screens/seller/SellerHomeScreen';
 import { TransportJobDetailScreen } from '../screens/seller/TransportJobDetailScreen';
 import { TransportScreen } from '../screens/seller/TransportScreen';
+import { MessagesScreen } from '../screens/chat/MessagesScreen';
+import { ChatScreen } from '../screens/chat/ChatScreen';
 import type { SellerStackParamList, SellerTabParamList } from '../types/sellerNavigation';
 
 const Tab = createBottomTabNavigator<SellerTabParamList>();
@@ -46,6 +48,8 @@ export default function SellerNavigator() {
         <Stack.Screen name="RequirementDetail" component={RequirementDetailScreen} />
         <Stack.Screen name="TransportJobDetail" component={TransportJobDetailScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="Messages" component={MessagesScreen} />
+        <Stack.Screen name="Chat" component={ChatScreen} />
       </Stack.Navigator>
     </SellerProvider>
   );

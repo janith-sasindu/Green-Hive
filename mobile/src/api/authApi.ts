@@ -86,6 +86,9 @@ export function extractAuthErrorMessage(err: unknown, fallback: string): string 
     if (err.response.status === 404) {
       return 'Auth endpoint (/api/auth/google) not found on the backend server yet. Deploy the latest backend to Render or test against your local backend.';
     }
+    if (err.response.status === 429) {
+      return 'Too many requests to the server right now (HTTP 429). Wait 30–60 seconds (or turn off VPN) and try again.';
+    }
     return `${fallback} (HTTP ${err.response.status})`;
   }
   return err instanceof Error && err.message ? err.message : fallback;

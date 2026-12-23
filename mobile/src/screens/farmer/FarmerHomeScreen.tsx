@@ -21,6 +21,8 @@ import { FarmerOrdersScreen, FarmerOrder } from "./FarmerOrdersScreen";
 import { FarmerProfileScreen } from "./FarmerProfileScreen";
 import { apiClient, getActiveUser, setSession, resolveProductImage } from "../../api/client";
 import { getFarmerFulfillmentsApi } from "../../api/farmerApi";
+import { useChat } from "../../context/ChatContext";
+import { useNavigation } from "@react-navigation/native";
 
 interface FarmerHomeScreenProps {
   navigation?: any;
@@ -28,6 +30,8 @@ interface FarmerHomeScreenProps {
 }
 
 export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) => {
+  const nav = navigation ?? useNavigation<any>();
+  const { totalUnreadCount } = useChat();
   const [activeTab, setActiveTab] = useState<
     "Home" | "Products" | "Requirements" | "Orders" | "Profile"
   >("Home");
@@ -210,6 +214,21 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             </View>
             <View className="flex-row items-center">
               <TouchableOpacity
+                onPress={() => nav.navigate("Messages")}
+                className="relative p-1.5 mr-2"
+                activeOpacity={0.7}
+                accessibilityLabel={totalUnreadCount > 0 ? `Messages, ${totalUnreadCount} unread` : "Messages"}
+              >
+                <Ionicons name="chatbubble-ellipses-outline" size={22} color={isDark ? "#A7D9B0" : "#374151"} />
+                {totalUnreadCount > 0 && (
+                  <View className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-[#16A34A] px-1 items-center justify-center border border-white">
+                    <Text className="text-[9px] font-bold text-white">
+                      {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              <TouchableOpacity
                 onPress={() => {
                   setSelectedNotification(null);
                   setNotificationsModalOpen(true);
@@ -303,6 +322,30 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
                   <Text style={{ color: t.valueText }} className="text-sm font-semibold">{label}</Text>
                 </TouchableOpacity>
               ))}
+              <TouchableOpacity
+                onPress={() => nav.navigate("Messages")}
+                activeOpacity={0.8}
+                className="w-full rounded-2xl py-3.5 px-4 flex-row items-center justify-between"
+                style={{ backgroundColor: t.cardBg, borderWidth: 1, borderColor: t.cardBorder, elevation: 2, shadowColor: "#000", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
+              >
+                <View className="flex-row items-center">
+                  <View style={{ backgroundColor: t.iconBgGreen }} className="h-10 w-10 rounded-xl items-center justify-center mr-3">
+                    <Ionicons name="chatbubble-ellipses-outline" size={20} color="#16A34A" />
+                  </View>
+                  <View>
+                    <Text style={{ color: t.valueText }} className="text-sm font-bold">Messages</Text>
+                    <Text style={{ color: t.subText }} className="text-xs">Chat with retail sellers</Text>
+                  </View>
+                </View>
+                <View className="flex-row items-center">
+                  {totalUnreadCount > 0 && (
+                    <View className="mr-2 rounded-full bg-[#16A34A] px-2.5 py-0.5">
+                      <Text className="text-xs font-bold text-white">{totalUnreadCount} unread</Text>
+                    </View>
+                  )}
+                  <Ionicons name="chevron-forward" size={18} color={t.subText} />
+                </View>
+              </TouchableOpacity>
             </View>
 
             {/* Active Products */}
