@@ -33,18 +33,29 @@ const getBaseUrl = (): string => {
 };
 
 export const resolvedBaseUrl = getBaseUrl();
+export const getSocketBaseUrl = (): string => resolvedBaseUrl.replace(/\/api\/?$/, '');
 export const resolveProductImage = (uri?: string | null) =>
   uri?.startsWith('/farmer/products/') ? resolvedBaseUrl.replace(/\/$/, '') + uri : uri || undefined;
 
 type SessionUser = import('../types/auth').User & { location?: string; avatarLetter?: string };
+type SessionListener = (user: SessionUser | null, token: string | null) => void;
 let sessionUser: SessionUser | null = null;
 let sessionToken: string | null = null;
+const sessionListeners = new Set<SessionListener>();
 
 export const setSession = (user: SessionUser | null, token: string | null) => {
   sessionUser = user;
   sessionToken = token;
+  sessionListeners.forEach((listener) => listener(user, token));
 };
 export const getActiveUser = () => sessionUser;
+export const getAuthToken = () => sessionToken;
+export const subscribeSession = (listener: SessionListener) => {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+};
 
 export function authenticatedFetch(input: string, init?: RequestInit) {
   const headers = new Headers(init?.headers);

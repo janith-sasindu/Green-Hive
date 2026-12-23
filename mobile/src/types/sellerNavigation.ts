@@ -1,5 +1,6 @@
 // Navigation param lists for the seller tab and stack navigators.
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { ChatScreenParams } from '../screens/chat/ChatScreen';
 
 export type SellerTabParamList = {
   Home: undefined;
@@ -24,4 +25,6 @@ export type SellerStackParamList = {
   RequirementDetail: { requirementId: number };
   TransportJobDetail: { jobId: number };
   Notifications: undefined;
+  Messages: undefined;
+  Chat: ChatScreenParams;
 };

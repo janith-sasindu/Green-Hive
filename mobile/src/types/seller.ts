@@ -18,6 +18,7 @@ export interface FarmerSummary {
   location: string;
   rating: number;
   isVerified: boolean;
+  avatarUri?: string;
 }
 
 export interface TransporterSummary {

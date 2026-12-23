@@ -39,9 +39,10 @@ interface ProductCardProps {
   product: MarketplaceProduct;
   width: number;
   onPress: () => void;
+  onMessageFarmer: () => void;
 }
 
-const ProductCard = ({ product, width, onPress }: ProductCardProps) => {
+const ProductCard = ({ product, width, onPress, onMessageFarmer }: ProductCardProps) => {
   const theme = useSellerTheme();
   return (
     <View style={{ width }}>
@@ -82,6 +83,16 @@ const ProductCard = ({ product, width, onPress }: ProductCardProps) => {
             </Text>
           </View>
           <PrimaryButton label="View Product" size="sm" onPress={onPress} />
+          <TouchableOpacity
+            onPress={onMessageFarmer}
+            activeOpacity={0.8}
+            className="mt-2 flex-row items-center justify-center rounded-xl border border-emerald-600 bg-emerald-50 py-2 dark:border-emerald-500/50 dark:bg-emerald-950/40"
+          >
+            <Feather name="message-circle" size={13} color="#166534" />
+            <Text className="ml-1.5 text-xs font-bold text-[#166534] dark:text-emerald-300">
+              Message Farmer
+            </Text>
+          </TouchableOpacity>
         </View>
       </Card>
     </View>
@@ -231,6 +242,15 @@ export const MarketplaceScreen = () => {
             product={item}
             width={cardWidth}
             onPress={() => navigation.navigate('ProductDetail', { productId: item.id })}
+            onMessageFarmer={() =>
+              navigation.navigate('Chat', {
+                otherUserId: item.farmer.id,
+                participantName: item.farmer.name,
+                participantAvatarUrl: item.farmer.avatarUri ?? null,
+                participantRole: 'farmer',
+                contextLabel: item.productName,
+              })
+            }
           />
         )}
       />

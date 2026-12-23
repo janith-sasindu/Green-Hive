@@ -8,6 +8,8 @@ import AccountDetailsScreen from '../screens/auth/AccountDetailsScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import { FarmerHomeScreen } from '../screens/farmer/FarmerHomeScreen';
 import SellerNavigator from './SellerNavigator';
+import { MessagesScreen } from '../screens/chat/MessagesScreen';
+import { ChatScreen, type ChatScreenParams } from '../screens/chat/ChatScreen';
 import {
   TransporterHomeScreen,
   TransporterAvailableJobsScreen,
@@ -60,6 +62,8 @@ export type RootStackParamList = {
   IdentityVerification: { role?: string } | undefined;
   FarmerHome: { user?: any; userName?: string } | undefined;
   SellerHome: undefined;
+  Messages: undefined;
+  Chat: ChatScreenParams;
   TransporterHome: undefined;
   TransporterMarketplace: undefined;
   TransporterAvailableJobs: undefined;
@@ -112,6 +116,16 @@ export default function RootNavigator() {
         options={{ headerShown: false }}
       />
       <Stack.Screen name="SellerHome" component={SellerNavigator} />
+      <Stack.Screen
+        name="Messages"
+        component={MessagesScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="Chat"
+        component={ChatScreen}
+        options={{ headerShown: false }}
+      />
       <Stack.Screen
         name="TransporterHome"
         component={TransporterHomeScreen}

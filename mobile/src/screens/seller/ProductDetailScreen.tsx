@@ -1,8 +1,10 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute } from '@react-navigation/native';
+import { Feather } from '@expo/vector-icons';
 import { AppHeader } from '../../components/seller/AppHeader';
+import { ChatAvatar } from '../../components/chat/ChatAvatar';
 import {
   Card,
   EmptyState,
@@ -16,15 +18,17 @@ import {
   ink,
 } from '../../components/seller/ui';
 import { useSeller } from '../../context/SellerContext';
+import { useChat } from '../../context/ChatContext';
 import { useSellerNavigation } from '../../hooks/useSellerNavigation';
 import type { SellerStackParamList } from '../../types/sellerNavigation';
-import { formatDate, formatKg, formatLkr, getInitial } from '../../utils/format';
+import { formatDate, formatKg, formatLkr } from '../../utils/format';
 
 export const ProductDetailScreen = () => {
   const navigation = useSellerNavigation();
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<SellerStackParamList, 'ProductDetail'>>();
   const { products } = useSeller();
+  const { conversations } = useChat();
   const product = products.find((item) => item.id === params.productId);
 
   if (!product) {
@@ -37,6 +41,20 @@ export const ProductDetailScreen = () => {
   }
 
   const isAvailable = product.status === 'ACTIVE';
+  const existingConv = conversations.find((c) => c.participant.id === product.farmer.id);
+
+  const handleMessageFarmer = () => {
+    navigation.navigate('Chat', {
+      conversationId: existingConv?.id,
+      otherUserId: product.farmer.id,
+      participantName: product.farmer.name,
+      participantAvatarUrl: product.farmer.avatarUri ?? existingConv?.participant.avatarUrl ?? null,
+      participantRole: 'farmer',
+      initialIsOnline: existingConv?.participant.isOnline ?? false,
+      initialLastSeenAt: existingConv?.participant.lastSeenAt ?? null,
+      contextLabel: product.productName,
+    });
+  };
 
   return (
     <Screen>
@@ -86,10 +104,14 @@ export const ProductDetailScreen = () => {
           <Card className="mt-3 p-4">
             <SectionLabel>Farmer</SectionLabel>
             <View className="mt-3 flex-row items-center">
-              <View className="mr-3 h-11 w-11 items-center justify-center rounded-full bg-green-100 dark:bg-green-500/20">
-                <Text className="text-base font-bold text-green-800 dark:text-green-300">
-                  {getInitial(product.farmer.name)}
-                </Text>
+              <View className="mr-3">
+                <ChatAvatar
+                  name={product.farmer.name}
+                  avatarUrl={product.farmer.avatarUri ?? existingConv?.participant.avatarUrl}
+                  isOnline={existingConv?.participant.isOnline ?? false}
+                  size={44}
+                  accentColor="#166534"
+                />
               </View>
               <View className="flex-1">
                 <Text className={`text-base font-bold ${ink.strong}`}>{product.farmer.name}</Text>
@@ -99,6 +121,16 @@ export const ProductDetailScreen = () => {
               </View>
               {product.farmer.isVerified && <StatusBadge label="★ Verified" tone="green" showDot={false} />}
             </View>
+            <TouchableOpacity
+              onPress={handleMessageFarmer}
+              activeOpacity={0.85}
+              className="mt-3 flex-row items-center justify-center rounded-xl border border-emerald-600 bg-emerald-50 py-2.5 dark:border-emerald-500/50 dark:bg-emerald-950/40"
+            >
+              <Feather name="message-circle" size={16} color="#166534" />
+              <Text className="ml-2 text-sm font-bold text-[#166534] dark:text-emerald-300">
+                Message Farmer
+              </Text>
+            </TouchableOpacity>
           </Card>
 
           <Card className="mt-3 p-4">

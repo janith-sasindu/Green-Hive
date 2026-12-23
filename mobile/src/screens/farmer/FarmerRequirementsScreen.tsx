@@ -14,6 +14,7 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
 import {
   getFarmerRequirementsApi,
   submitFulfillmentApi,
@@ -32,6 +33,7 @@ export const FarmerRequirementsScreen = ({
   isDark,
   farmerId: propFarmerId,
 }: FarmerRequirementsScreenProps) => {
+  const navigation = useNavigation<any>();
   const currentFarmerId = propFarmerId || getActiveUser()?.id || 0;
 
   const [requirements, setRequirements] = useState<RequirementItemResponse[]>([]);
@@ -246,22 +248,41 @@ export const FarmerRequirementsScreen = ({
                   )}
                 </View>
 
-                {/* Action Button */}
-                {hasOffered ? (
-                  <View className="bg-[#E8F8EE] border border-[#A7F3D0] px-3 py-1.5 rounded-xl flex-row items-center">
-                    <Ionicons name="checkmark-circle" size={14} color="#166534" />
-                    <Text className="text-xs font-bold text-[#166534] ml-1">Submitted</Text>
-                  </View>
-                ) : (
+                {/* Action Buttons */}
+                <View className="flex-row items-center gap-2">
                   <TouchableOpacity
-                    onPress={() => handleOpenFulfill(req)}
+                    onPress={() =>
+                      navigation.navigate("Chat", {
+                        otherUserId: req.sellerId,
+                        participantName: req.buyerName,
+                        participantAvatarUrl: req.buyerAvatarUri ?? null,
+                        participantRole: "seller",
+                        contextLabel: req.cropName,
+                      })
+                    }
                     activeOpacity={0.8}
-                    className="bg-[#166534] px-4 py-2 rounded-xl flex-row items-center"
+                    className="border border-[#166534] bg-[#F0FDF4] px-3 py-2 rounded-xl flex-row items-center"
                   >
-                    <Ionicons name="send-outline" size={13} color="#FFFFFF" className="mr-1" />
-                    <Text className="text-xs font-bold text-white ml-1">Fulfill</Text>
+                    <Ionicons name="chatbubble-ellipses-outline" size={13} color="#166534" />
+                    <Text className="text-xs font-bold text-[#166534] ml-1">Message Seller</Text>
                   </TouchableOpacity>
-                )}
+
+                  {hasOffered ? (
+                    <View className="bg-[#E8F8EE] border border-[#A7F3D0] px-3 py-1.5 rounded-xl flex-row items-center">
+                      <Ionicons name="checkmark-circle" size={14} color="#166534" />
+                      <Text className="text-xs font-bold text-[#166534] ml-1">Submitted</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => handleOpenFulfill(req)}
+                      activeOpacity={0.8}
+                      className="bg-[#166534] px-4 py-2 rounded-xl flex-row items-center"
+                    >
+                      <Ionicons name="send-outline" size={13} color="#FFFFFF" className="mr-1" />
+                      <Text className="text-xs font-bold text-white ml-1">Fulfill</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             </View>
           );

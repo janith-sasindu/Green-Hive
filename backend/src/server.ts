@@ -1,4 +1,5 @@
 
+import http from 'http';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -8,6 +9,8 @@ import transporterRoutes from './routes/transporter.routes';
 import farmerRoutes from './routes/farmer.routes';
 import accountRoutes from './routes/account.routes';
 import sellerRoutes from './routes/seller.routes';
+import chatRoutes from './routes/chat.routes';
+import { initChatSocket } from './realtime/chatSocket';
 
 dotenv.config();
 
@@ -34,6 +37,9 @@ app.use('/api/farmer', farmerRoutes);
 // Seller Routes
 app.use('/api/seller', sellerRoutes);
 
+// Chat Routes
+app.use('/api/chat', chatRoutes);
+
 // Health Check
 app.get('/api/health', (req: Request, res: Response) => {
   res.status(200).json({
@@ -53,7 +59,13 @@ app.get('/health', (req: Request, res: Response) => {
 
 // Start Server & Test Database Connection
 export function startServer(port: number | string = PORT, host?: string) {
-  const server = host ? app.listen(Number(port), host) : app.listen(port);
+  const server = http.createServer(app);
+  initChatSocket(server);
+  if (host) {
+    server.listen(Number(port), host);
+  } else {
+    server.listen(port);
+  }
 
   server.once('listening', async () => {
     const address = server.address();

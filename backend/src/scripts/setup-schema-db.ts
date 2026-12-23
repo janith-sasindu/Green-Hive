@@ -105,6 +105,7 @@ async function main() {
     await applySchema('schema.sql');
     await applySchema('shared_schema.sql');
     await applySchema('seller_schema.sql');
+    await applySchema('chat_schema.sql');
     await migrateExistingTables();
     await migrateRegistrationStorage();
     const [imageColumns] = await pool.query<RowDataPacket[]>("SHOW COLUMNS FROM selling_ads LIKE 'image_url'");
