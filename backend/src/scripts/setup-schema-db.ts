@@ -83,7 +83,12 @@ async function migrateExistingTables() {
 
 async function migrateRegistrationStorage() {
   await pool.query('ALTER TABLE users MODIFY COLUMN verified TINYINT(1) DEFAULT 1');
-  await pool.query('DROP TABLE IF EXISTS identity_documents');
+  const [images] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'identity_documents' AND column_name IN ('document_image_url', 'document_back_image_url')",
+  );
+  for (const image of images) {
+    await pool.query('ALTER TABLE identity_documents DROP COLUMN ??', [image.name]);
+  }
   for (const table of ['transporter_profiles', 'transporter_vehicle_license']) {
     const [columns] = await pool.query<RowDataPacket[]>(`SHOW COLUMNS FROM ${table} LIKE 'vehicle_plate'`);
     const [plates] = await pool.query<RowDataPacket[]>(
@@ -104,6 +109,7 @@ async function main() {
   try {
     await applySchema('schema.sql');
     await applySchema('shared_schema.sql');
+    await applySchema('stripe_schema.sql');
     await applySchema('seller_schema.sql');
     await applySchema('chat_schema.sql');
     await migrateExistingTables();

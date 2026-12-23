@@ -18,7 +18,7 @@ type Row = Record<string, any>;
 const NOTIFICATION_CATEGORIES = ['orders', 'payments', 'transportation', 'fulfillment', 'promotions', 'security'] as const;
 type Category = (typeof NOTIFICATION_CATEGORIES)[number];
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
@@ -175,12 +175,14 @@ async function buildState(sellerId: number) {
     const transported = Boolean(job) || o.delivery_method === 'TRANSPORTATION';
     let status = ORDER_STATUS[o.order_status] ?? 'CREATED';
     if (job?.status === 'Delivered' && (status === 'PICKED_UP' || (status === 'COMPLETED' && o.payment_status === 'Held by Green Hive'))) status = 'DELIVERED';
-    const productPaid = o.payment_status === 'Held by Green Hive' ? 'HELD' : 'RELEASED';
+    const productPaid = o.payment_status === 'Held by Green Hive' ? 'HELD' :
+      o.payment_status === 'Refunded' ? 'REFUNDED' : o.payment_status === 'Completed' ? 'RELEASED' : 'PENDING';
     const feePayment = payments.find((p) => p.order_id === o.id && p.payment_type === 'transport_fee');
     const assigned = job && job.transporter_id && ['Assigned', 'In Transit', 'Delivered'].includes(job.status);
     let transportPayment = 'NOT_REQUIRED';
     if (transported) {
-      if (status === 'COMPLETED' || feePayment?.status === 'Released') transportPayment = 'RELEASED';
+      if (feePayment?.status === 'Refunded') transportPayment = 'REFUNDED';
+      else if (status === 'COMPLETED' || feePayment?.status === 'Released') transportPayment = 'RELEASED';
       else if (feePayment || assigned) transportPayment = 'HELD';
       else transportPayment = 'PENDING';
     }
@@ -329,7 +331,7 @@ async function buildState(sellerId: number) {
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function withTransaction<T>(work: (conn: PoolConnection) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(work: (conn: PoolConnection) => Promise<T>): Promise<T> {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -444,9 +446,26 @@ export const rejectFulfillmentRequest = handler(async (req) => {
   if (!(result as any).affectedRows) throw new HttpError(409, 'Only pending fulfillment requests can be rejected.');
 });
 
-export const placeOrder = handler(async (req) => {
-  const { source, deliveryMethod, transport } = req.body ?? {};
-  const sellerId = req.sellerId!;
+type PaidQuote = { amount: number; resource: string; payee: number };
+
+export function makeQuote(resource: string, quantity: number, price: string, payee: number, available?: number) {
+  if (!/^\d+(\.\d{1,2})?$/.test(String(quantity)) || !/^\d+(\.\d{1,2})?$/.test(String(price))) {
+    throw new HttpError(400, 'Use a positive quantity with at most two decimal places.');
+  }
+  const cents = (n: string) => BigInt(n.split('.')[0] + (n.split('.')[1] || '').padEnd(2, '0'));
+  const amount = Number((cents(String(quantity)) * cents(String(price)) + 50n) / 100n);
+  if (amount < 1 || amount > 99999999) throw new HttpError(400, 'Amount outside payment limits.');
+  return { amount, resource, quantity, payee, available };
+}
+
+function checkQuote(current: PaidQuote, paid: PaidQuote) {
+  if (current.amount !== paid.amount || current.resource !== paid.resource || current.payee !== paid.payee) {
+    throw new HttpError(409, 'The price or recipient changed during checkout.');
+  }
+}
+
+export async function productCheckout(conn: PoolConnection, sellerId: number, body: Row, paid?: PaidQuote) {
+  const { source, deliveryMethod, transport } = body;
   if (deliveryMethod !== 'SELF_PICKUP' && deliveryMethod !== 'TRANSPORTATION') {
     throw new HttpError(400, 'Choose a delivery method.');
   }
@@ -454,125 +473,128 @@ export const placeOrder = handler(async (req) => {
     throw new HttpError(400, 'A delivery location is required when transportation is requested.');
   }
 
-  const orderId = await withTransaction(async (conn) => {
-    let line: { farmerId: number; productName: string; quantityKg: number; pricePerKg: number; adId: number | null; requirementId: number | null; pickup: string };
+  let line: { farmerId: number; productName: string; quantityKg: number; pricePerKg: number; adId: number | null; requirementId: number | null; pickup: string };
 
-    if (source?.kind === 'product') {
-      const quantityKg = Number(source.quantityKg);
-      const [rows] = await conn.query(
-        `SELECT a.id, a.status, a.quantity_available, a.price_per_kg, a.farmer_id, a.title, a.location AS pickup FROM selling_ads a
-         WHERE a.id = ? FOR UPDATE`,
-        [Number(source.productId)],
-      );
-      const ad = (rows as Row[])[0];
-      if (!ad || ad.status !== 'active' || num(ad.quantity_available) <= 0) throw new HttpError(409, 'This product is no longer available.');
-      if (!Number.isFinite(quantityKg) || quantityKg <= 0) throw new HttpError(400, 'Enter a quantity greater than zero.');
-      if (quantityKg > num(ad.quantity_available)) {
-        throw new HttpError(409, `Only ${num(ad.quantity_available)} kg available from this farmer.`);
-      }
-      const remaining = num(ad.quantity_available) - quantityKg;
-      await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold_out' : 'active', ad.id]);
-      line = { farmerId: ad.farmer_id, productName: ad.title, quantityKg, pricePerKg: num(ad.price_per_kg), adId: ad.id, requirementId: null, pickup: ad.pickup };
-    } else if (source?.kind === 'fulfillment') {
-      const [rows] = await conn.query(
-        `SELECT f.*, r.title, r.status AS req_status, r.deadline, COALESCE(fp.farm_location, u.location, '') AS pickup
-         FROM fulfillment_requests f JOIN requirement_ads r ON r.id = f.requirement_id
-         LEFT JOIN users u ON u.id = f.farmer_id LEFT JOIN farmer_profiles fp ON fp.user_id = f.farmer_id
-         WHERE f.id = ? AND r.seller_id = ? FOR UPDATE`,
-        [Number(source.requestId), sellerId],
-      );
-      const fr = (rows as Row[])[0];
-      if (!fr || fr.status !== 'PENDING') throw new HttpError(409, 'This fulfillment request is no longer available.');
-      if (fr.req_status !== 'active' || dateOnly(fr.deadline) < new Date().toISOString().slice(0, 10)) {
-        throw new HttpError(409, 'This requirement is no longer open.');
-      }
-      await conn.query(`UPDATE fulfillment_requests SET status = 'ACCEPTED' WHERE id = ?`, [fr.id]);
-      await conn.query(`UPDATE fulfillment_requests SET status = 'REJECTED' WHERE requirement_id = ? AND id <> ? AND status = 'PENDING'`, [fr.requirement_id, fr.id]);
-      await conn.query(`UPDATE requirement_ads SET status = 'fulfilled' WHERE id = ?`, [fr.requirement_id]);
-      line = { farmerId: fr.farmer_id, productName: fr.title, quantityKg: num(fr.offered_quantity_kg), pricePerKg: num(fr.offered_price_per_kg), adId: null, requirementId: fr.requirement_id, pickup: fr.pickup };
-    } else {
-      throw new HttpError(400, 'Choose what to order.');
+  if (source?.kind === 'product') {
+    const quantityKg = Number(source.quantityKg);
+    const [rows] = await conn.query(
+      `SELECT a.id, a.status, a.quantity_available, a.price_per_kg, a.farmer_id, a.title, a.location AS pickup FROM selling_ads a
+       WHERE a.id = ? FOR UPDATE`,
+      [Number(source.productId)],
+    );
+    const ad = (rows as Row[])[0];
+    if (!ad || ad.status !== 'active' || num(ad.quantity_available) <= 0) throw new HttpError(409, 'This product is no longer available.');
+    if (!Number.isFinite(quantityKg) || quantityKg <= 0) throw new HttpError(400, 'Enter a quantity greater than zero.');
+    if (quantityKg > num(ad.quantity_available)) {
+      throw new HttpError(409, `Only ${num(ad.quantity_available)} kg available from this farmer.`);
     }
-
-    const total = line.quantityKg * line.pricePerKg;
-    const orderCode = await nextCode(conn, 'orders', 'order_code', 'GH-', 2000);
-    const [orderResult] = await conn.query(
-      `INSERT INTO orders (order_code, selling_ad_id, seller_id, farmer_id, product_name, quantity, unit_price, total_amount, order_status, payment_status, delivery_method, requirement_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Payment Held', 'Held by Green Hive', ?, ?)`,
-      [orderCode, line.adId, sellerId, line.farmerId, line.productName, line.quantityKg, line.pricePerKg, total, deliveryMethod, line.requirementId],
+    const quote = makeQuote('product:' + ad.id, quantityKg, ad.price_per_kg, ad.farmer_id, num(ad.quantity_available));
+    if (!paid) return quote;
+    checkQuote(quote, paid);
+    const remaining = Number((num(ad.quantity_available) - quantityKg).toFixed(2));
+    await conn.query(`UPDATE selling_ads SET quantity_available = ?, status = ? WHERE id = ?`, [remaining, remaining === 0 ? 'sold_out' : 'active', ad.id]);
+    line = { farmerId: ad.farmer_id, productName: ad.title, quantityKg, pricePerKg: num(ad.price_per_kg), adId: ad.id, requirementId: null, pickup: ad.pickup };
+  } else if (source?.kind === 'fulfillment') {
+    const [rows] = await conn.query(
+      `SELECT f.*, r.title, r.status AS req_status, r.deadline, COALESCE(fp.farm_location, u.location, '') AS pickup
+       FROM fulfillment_requests f JOIN requirement_ads r ON r.id = f.requirement_id
+       LEFT JOIN users u ON u.id = f.farmer_id LEFT JOIN farmer_profiles fp ON fp.user_id = f.farmer_id
+       WHERE f.id = ? AND r.seller_id = ? FOR UPDATE`,
+      [Number(source.requestId), sellerId],
     );
-    const newOrderId = (orderResult as any).insertId as number;
-    const txCode = await nextCode(conn, 'payments', 'tx_code', 'TX-', 9000);
-    await conn.query(
-      `INSERT INTO payments (tx_code, order_id, payer_id, payee_id, amount, payment_type, status) VALUES (?, ?, ?, ?, ?, 'product_purchase', 'Held in Escrow')`,
-      [txCode, newOrderId, sellerId, line.farmerId, total],
-    );
-
-    if (deliveryMethod === 'TRANSPORTATION') {
-      const jobCode = await nextCode(conn, 'transport_jobs', 'job_code', 'TR-', 1000);
-      const parsed = new Date(`${transport.requiredDate} ${transport.requiredTime ?? '08:00 AM'}`);
-      await conn.query(
-        `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, vehicle_type, fee, scheduled_date, status)
-         VALUES (?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
-        [jobCode, newOrderId, line.pickup || 'Farm pickup', String(transport.deliveryLocation).trim(), Number.isNaN(parsed.getTime()) ? new Date() : parsed],
-      );
+    const fr = (rows as Row[])[0];
+    if (!fr || fr.status !== 'PENDING') throw new HttpError(409, 'This fulfillment request is no longer available.');
+    if (fr.req_status !== 'active' || dateOnly(fr.deadline) < new Date().toISOString().slice(0, 10)) {
+      throw new HttpError(409, 'This requirement is no longer open.');
     }
+    const quote = makeQuote('requirement:' + fr.requirement_id, num(fr.offered_quantity_kg), fr.offered_price_per_kg, fr.farmer_id);
+    if (!paid) return quote;
+    checkQuote(quote, paid);
+    await conn.query(`UPDATE fulfillment_requests SET status = 'ACCEPTED' WHERE id = ?`, [fr.id]);
+    await conn.query(`UPDATE fulfillment_requests SET status = 'REJECTED' WHERE requirement_id = ? AND id <> ? AND status = 'PENDING'`, [fr.requirement_id, fr.id]);
+    await conn.query(`UPDATE requirement_ads SET status = 'fulfilled' WHERE id = ?`, [fr.requirement_id]);
+    line = { farmerId: fr.farmer_id, productName: fr.title, quantityKg: num(fr.offered_quantity_kg), pricePerKg: num(fr.offered_price_per_kg), adId: null, requirementId: fr.requirement_id, pickup: fr.pickup };
+  } else {
+    throw new HttpError(400, 'Choose what to order.');
+  }
 
-    await conn.execute(
-      "INSERT INTO farmer_notifications (farmer_id, title, message, type, order_id) VALUES (?, 'New order', ?, 'order', ?)",
-      [line.farmerId, "A seller ordered " + line.productName + ".", orderCode],
-    );
-    await notify(
-      conn,
-      sellerId,
-      'payments',
-      'Payment Held Securely',
-      `${lkr(total)} for Order ${stripHash(orderCode)} is held by Green Hive until you confirm receipt.`,
-      { screen: 'OrderDetail', id: newOrderId },
-    );
-    return newOrderId;
-  });
-  return { orderId };
-});
+  const total = paid.amount / 100;
+  const orderCode = await nextCode(conn, 'orders', 'order_code', 'GH-', 2000);
+  const [orderResult] = await conn.query(
+    `INSERT INTO orders (order_code, selling_ad_id, seller_id, farmer_id, product_name, quantity, unit_price, total_amount, order_status, payment_status, delivery_method, requirement_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Payment Held', 'Held by Green Hive', ?, ?)`,
+    [orderCode, line.adId, sellerId, line.farmerId, line.productName, line.quantityKg, line.pricePerKg, total, deliveryMethod, line.requirementId],
+  );
+  const newOrderId = (orderResult as any).insertId as number;
+  const txCode = await nextCode(conn, 'payments', 'tx_code', 'TX-', 9000);
+  const [payment] = await conn.query(
+    `INSERT INTO payments (tx_code, order_id, payer_id, payee_id, amount, payment_type, status) VALUES (?, ?, ?, ?, ?, 'product_purchase', 'Held in Escrow')`,
+    [txCode, newOrderId, sellerId, line.farmerId, total],
+  );
 
-export const approveTransportOffer = handler(async (req) => {
-  const jobId = Number(req.params.jobId);
-  const offerId = Number(req.params.offerId);
-  const sellerId = req.sellerId!;
-  await withTransaction(async (conn) => {
-    const [jobRows] = await conn.query(
-      `SELECT j.*, o.seller_id, o.farmer_id, o.order_code FROM transport_jobs j JOIN orders o ON o.id = j.order_id WHERE j.id = ? AND o.seller_id = ? FOR UPDATE`,
-      [jobId, sellerId],
-    );
-    const job = (jobRows as Row[])[0];
-    if (!job) throw new HttpError(404, 'Transport job not found.');
-    if (job.status !== 'Open') throw new HttpError(409, 'A transporter has already been selected for this job.');
-    const [offerRows] = await conn.query(`SELECT * FROM transport_offers WHERE id = ? AND job_id = ? FOR UPDATE`, [offerId, jobId]);
-    const offer = (offerRows as Row[])[0];
-    if (!offer || !['Submitted', 'Under Review'].includes(offer.status)) throw new HttpError(409, 'This offer is no longer available.');
-
-    await conn.query(`UPDATE transport_offers SET status = 'Accepted' WHERE id = ?`, [offerId]);
-    await conn.query(`UPDATE transport_offers SET status = 'Declined' WHERE job_id = ? AND id <> ? AND status IN ('Submitted', 'Under Review')`, [jobId, offerId]);
-    await conn.query(`UPDATE transport_jobs SET status = 'Assigned', transporter_id = ?, fee = ? WHERE id = ?`, [offer.transporter_id, offer.quote_price, jobId]);
-    const txCode = await nextCode(conn, 'payments', 'tx_code', 'TX-', 9000);
+  if (deliveryMethod === 'TRANSPORTATION') {
+    const jobCode = await nextCode(conn, 'transport_jobs', 'job_code', 'TR-', 1000);
+    const parsed = new Date(`${transport.requiredDate} ${transport.requiredTime ?? '08:00 AM'}`);
     await conn.query(
-      `INSERT INTO payments (tx_code, order_id, payer_id, payee_id, amount, payment_type, status) VALUES (?, ?, ?, ?, ?, 'transport_fee', 'Held in Escrow')`,
-      [txCode, job.order_id, sellerId, offer.transporter_id, offer.quote_price],
+      `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, vehicle_type, fee, scheduled_date, status)
+       VALUES (?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
+      [jobCode, newOrderId, line.pickup || 'Farm pickup', String(transport.deliveryLocation).trim(), Number.isNaN(parsed.getTime()) ? new Date() : parsed],
     );
-    await conn.execute(
-      "INSERT INTO transporter_notifications (transporter_id, title, message, type, job_id) VALUES (?, 'Transport offer accepted', ?, 'assignment', ?)",
-      [offer.transporter_id, "Your offer was accepted for " + job.job_code + ".", job.job_code],
-    );
-    await notify(
-      conn,
-      sellerId,
-      'payments',
-      'Transportation Payment Held',
-      `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until the transporter confirms delivery.`,
-      { screen: 'TransportJobDetail', id: jobId },
-    );
-  });
-});
+  }
+
+  await conn.execute(
+    "INSERT INTO farmer_notifications (farmer_id, title, message, type, order_id) VALUES (?, 'New order', ?, 'order', ?)",
+    [line.farmerId, "A seller ordered " + line.productName + ".", orderCode],
+  );
+  await notify(
+    conn,
+    sellerId,
+    'payments',
+    'Payment Held Securely',
+    `${lkr(total)} for Order ${stripHash(orderCode)} is held by Green Hive until you confirm receipt.`,
+    { screen: 'OrderDetail', id: newOrderId },
+  );
+  return { orderId: newOrderId, paymentId: (payment as any).insertId as number };
+}
+
+export async function transportCheckout(conn: PoolConnection, sellerId: number, body: Row, paid?: PaidQuote) {
+  const { jobId, offerId } = body;
+  const [jobRows] = await conn.query(
+    `SELECT j.*, o.seller_id, o.farmer_id, o.order_code FROM transport_jobs j JOIN orders o ON o.id = j.order_id WHERE j.id = ? AND o.seller_id = ? AND o.payment_status <> 'Refunded' FOR UPDATE`,
+    [jobId, sellerId],
+  );
+  const job = (jobRows as Row[])[0];
+  if (!job) throw new HttpError(404, 'Transport job not found.');
+  if (job.status !== 'Open') throw new HttpError(409, 'A transporter has already been selected for this job.');
+  const [offerRows] = await conn.query(`SELECT * FROM transport_offers WHERE id = ? AND job_id = ? FOR UPDATE`, [offerId, jobId]);
+  const offer = (offerRows as Row[])[0];
+  if (!offer || !['Submitted', 'Under Review'].includes(offer.status)) throw new HttpError(409, 'This offer is no longer available.');
+
+  const quote = makeQuote('job:' + job.id, 1, offer.quote_price, offer.transporter_id);
+  if (!paid) return quote;
+  checkQuote(quote, paid);
+  await conn.query(`UPDATE transport_offers SET status = 'Accepted' WHERE id = ?`, [offerId]);
+  await conn.query(`UPDATE transport_offers SET status = 'Declined' WHERE job_id = ? AND id <> ? AND status IN ('Submitted', 'Under Review')`, [jobId, offerId]);
+  await conn.query(`UPDATE transport_jobs SET status = 'Assigned', transporter_id = ?, fee = ? WHERE id = ?`, [offer.transporter_id, offer.quote_price, jobId]);
+  const txCode = await nextCode(conn, 'payments', 'tx_code', 'TX-', 9000);
+  const [payment] = await conn.query(
+    `INSERT INTO payments (tx_code, order_id, payer_id, payee_id, amount, payment_type, status) VALUES (?, ?, ?, ?, ?, 'transport_fee', 'Held in Escrow')`,
+    [txCode, job.order_id, sellerId, offer.transporter_id, offer.quote_price],
+  );
+  await conn.execute(
+    "INSERT INTO transporter_notifications (transporter_id, title, message, type, job_id) VALUES (?, 'Transport offer accepted', ?, 'assignment', ?)",
+    [offer.transporter_id, "Your offer was accepted for " + job.job_code + ".", job.job_code],
+  );
+  await notify(
+    conn,
+    sellerId,
+    'payments',
+    'Transportation Payment Held',
+    `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until the transporter confirms delivery.`,
+    { screen: 'TransportJobDetail', id: jobId },
+  );
+  return { orderId: job.order_id as number, paymentId: (payment as any).insertId as number };
+}
 
 export const rejectTransportOffer = handler(async (req) => {
   const [result] = await pool.query(
@@ -594,7 +616,7 @@ export const confirmReceipt = handler(async (req) => {
     const job = (jobRows as Row[])[0];
     const transported = Boolean(job) || order.delivery_method === 'TRANSPORTATION';
     const ok = transported ? job?.status === 'Delivered' && (order.order_status === 'In Transit' || (order.order_status === 'Completed' && order.payment_status === 'Held by Green Hive')) : order.order_status === 'Payment Held';
-    if (!ok) throw new HttpError(409, 'Receipt cannot be confirmed for this order yet.');
+    if (!ok || order.payment_status === 'Refunded') throw new HttpError(409, 'Receipt cannot be confirmed for this order yet.');
 
     await conn.query(`UPDATE orders SET order_status = 'Completed', payment_status = 'Completed' WHERE id = ?`, [orderId]);
     await conn.query(`UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'Held in Escrow'`, [orderId]);

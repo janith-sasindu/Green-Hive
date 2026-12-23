@@ -55,13 +55,6 @@ export const createUser = (userData: any) => api.post('/users', userData);
 export const updateUserStatus = (id: string | number, status: 'active' | 'suspended' | 'pending') =>
   api.patch(`/users/${id}/status`, { status });
 
-// 4. Approvals
-export const getApprovals = (params?: { status?: string }) =>
-  api.get('/approvals', { params });
-
-export const updateApprovalStatus = (id: string | number, status: 'approved' | 'rejected', reason?: string) =>
-  api.patch(`/approvals/${id}/status`, { status, rejection_reason: reason });
-
 // 5. Ads
 export const getAds = () => api.get('/ads');
 export const deleteAd = (id: string | number, type: 'selling' | 'requirement') =>
@@ -71,6 +64,7 @@ export const deleteAd = (id: string | number, type: 'selling' | 'requirement') =
 export const getOperations = () => api.get('/operations');
 
 // 7. Payments
+export const refundStripe = (id: string) => api.post('/payments/stripe/' + id + '/refund');
 export const getPayments = () => api.get('/payments');
 export const releasePayment = (id: string | number) =>
   api.patch(`/payments/${id}/release`);

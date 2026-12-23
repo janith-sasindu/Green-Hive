@@ -1,16 +1,15 @@
+import { refundPayment } from '../controllers/stripeController';
 import { Router } from "express";
 import {
   adminLogin,
   getAdminProfile,
   getAdminHealth,
   getAllUsers,
-  getApprovals,
   getAds,
   getOperations,
   getPayments,
   getDashboardStats,
   getDashboardCharts,
-  updateApprovalStatus,
   deleteAd,
   releasePayment,
   createAdmin,
@@ -43,10 +42,6 @@ route.get('/users', getAllUsers);
 route.post('/users', createUserManually);
 route.patch('/users/:id/status', updateUserStatus);
 
-// Approvals
-route.get('/approvals', getApprovals);
-route.patch('/approvals/:id/status', updateApprovalStatus);
-
 // Ads & Moderation
 route.get('/ads', getAds);
 route.delete('/ads/:id', deleteAd);
@@ -56,6 +51,7 @@ route.get('/operations', getOperations);
 
 // Payments & Escrow
 route.get('/payments', getPayments);
+route.post('/payments/stripe/:id/refund', refundPayment);
 route.patch('/payments/:id/release', releasePayment);
 
 // Dashboard Metrics & Charts

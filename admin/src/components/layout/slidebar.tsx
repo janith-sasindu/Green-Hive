@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Users,
-  CheckCircle2,
   Shield,
   Megaphone,
   Box,
@@ -59,7 +58,6 @@ export default function Sidebar({
       title: 'USERS',
       items: [
         { id: 'All Users', label: 'All Users', icon: Users },
-        { id: 'Approvals', label: 'Approvals', icon: CheckCircle2 },
         { id: 'Manage Admins', label: 'Manage Admins', icon: Shield },
       ],
     },
