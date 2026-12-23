@@ -3,7 +3,6 @@ import Sidebar from "./components/layout/slidebar";
 import Header from "./components/layout/Header";
 import DashboardPage from "./pages/DashboardPage";
 import UsersPage from "./pages/UsersPage";
-import ApprovalsPage from "./pages/ApprovalsPage";
 import ManageAdminsPage from "./pages/ManageAdminsPage";
 import AdsManagementPage from "./pages/AdsManagementPage";
 import OperationsPage from "./pages/OperationsPage";
@@ -37,8 +36,6 @@ export default function App() {
     switch (currentPage) {
       case "All Users":
         return "User Management";
-      case "Approvals":
-        return "Account Approvals";
       case "Manage Admins":
         return "Manage Admins";
       case "Ads Management":
@@ -76,7 +73,6 @@ export default function App() {
         {/* 3. Scrollable Main Page Area */}
         <main className="flex-1 p-8 overflow-y-auto">
           {currentPage === "All Users" && <UsersPage />}
-          {currentPage === "Approvals" && <ApprovalsPage />}
           {currentPage === "Manage Admins" && <ManageAdminsPage />}
           {currentPage === "Ads Management" && <AdsManagementPage />}
           {currentPage === "Operations" && <OperationsPage />}
