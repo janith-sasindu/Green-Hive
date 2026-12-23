@@ -10,6 +10,7 @@ import {
     Platform,
     Alert,
     ActivityIndicator,
+    Modal,
     useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,6 +24,7 @@ import {
     isAlreadyRegisteredError,
 } from "../../api/authApi";
 import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
+import { EmailOtpModal } from "../../components/auth/EmailOtpModal";
 import { showAlert } from "../../utils/platformAlert";
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from "../../utils/validation";
 import { setSession } from "../../api/client";
@@ -60,6 +62,64 @@ const AccountDetailsScreen = ({
     const [uploading, setUploading] = useState(false);
     const [alreadyRegisteredVisible, setAlreadyRegisteredVisible] = useState(false);
     const [alreadyRegisteredMessage, setAlreadyRegisteredMessage] = useState("");
+    const [emailVerified, setEmailVerified] = useState(isGoogleSignup);
+    const [emailVerificationToken, setEmailVerificationToken] = useState<string | null>(null);
+    const [otpSending, setOtpSending] = useState(false);
+    const [otpVerifying, setOtpVerifying] = useState(false);
+    const [otpModalVisible, setOtpModalVisible] = useState(false);
+    const [wrongOtpVisible, setWrongOtpVisible] = useState(false);
+    const [wrongOtpMessage, setWrongOtpMessage] = useState("");
+
+    const canClickVerifyEmail =
+        !isGoogleSignup &&
+        !emailVerified &&
+        isValidEmail(email) &&
+        email.trim().length <= 150 &&
+        !otpSending;
+
+    const handleSendOtp = async (): Promise<boolean> => {
+        if (!isValidEmail(email) || email.trim().length > 150) {
+            setError(EMAIL_VALIDATION_MESSAGE);
+            return false;
+        }
+        setError("");
+        setOtpSending(true);
+        try {
+            await authApi.sendOtp(email);
+            setOtpModalVisible(true);
+            return true;
+        } catch (err) {
+            const msg = extractAuthErrorMessage(err, "Unable to send OTP to this email.");
+            if (isAlreadyRegisteredError(err)) {
+                setOtpModalVisible(false);
+                setAlreadyRegisteredMessage(msg);
+                setAlreadyRegisteredVisible(true);
+                return false;
+            }
+            setError(msg);
+            return false;
+        } finally {
+            setOtpSending(false);
+        }
+    };
+
+    const handleVerifyOtp = async (code: string) => {
+        setOtpVerifying(true);
+        try {
+            const result = await authApi.verifyOtp(email, code);
+            setEmailVerificationToken(result.emailVerificationToken);
+            setEmailVerified(true);
+            setOtpModalVisible(false);
+            setError("");
+        } catch (err) {
+            const msg = extractAuthErrorMessage(err, "Wrong OTP. Please verify your email again.");
+            setOtpModalVisible(false);
+            setWrongOtpMessage(msg);
+            setWrongOtpVisible(true);
+        } finally {
+            setOtpVerifying(false);
+        }
+    };
 
     const handleContinue = async () => {
         setError("");
@@ -76,6 +136,11 @@ const AccountDetailsScreen = ({
 
         if (!isValidEmail(email) || email.trim().length > 150) {
             setError(EMAIL_VALIDATION_MESSAGE);
+            return;
+        }
+
+        if (!isGoogleSignup && (!emailVerified || !emailVerificationToken)) {
+            setError("Please verify your email address using the Verify button before registering.");
             return;
         }
 
@@ -156,6 +221,7 @@ const AccountDetailsScreen = ({
                 role: roleKey,
                 vehicleType: vehicleType.trim(),
                 vehiclePlate: vehiclePlate.trim().toUpperCase(),
+                emailVerificationToken: emailVerificationToken ?? undefined,
             });
             if (result.user && result.token) {
                 setSession(result.user, result.token);
@@ -274,19 +340,70 @@ const AccountDetailsScreen = ({
                                     isSmallDevice={isSmallDevice}
                                 />
 
-                                {/* Email */}
-                                <FormField
-                                    label="Email Address"
-                                    icon="mail-outline"
-                                    placeholder="your@email.com"
-                                    value={email}
-                                    onChangeText={setEmail}
-                                    keyboardType="email-address"
-                                    autoCapitalize="none"
-                                    autoComplete="email"
-                                    editable={!isGoogleSignup}
-                                    isSmallDevice={isSmallDevice}
-                                />
+                                {/* Email + Verify OTP Button */}
+                                <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
+                                    <FormField
+                                        label="Email Address"
+                                        icon="mail-outline"
+                                        placeholder="your@email.com"
+                                        value={email}
+                                        onChangeText={(value) => {
+                                            if (emailVerified || isGoogleSignup) return;
+                                            setEmail(value);
+                                        }}
+                                        keyboardType="email-address"
+                                        autoCapitalize="none"
+                                        autoComplete="email"
+                                        editable={!isGoogleSignup && !emailVerified}
+                                        verified={emailVerified}
+                                        noBottomMargin={!isGoogleSignup}
+                                        isSmallDevice={isSmallDevice}
+                                    />
+
+                                    {!isGoogleSignup && (
+                                        emailVerified ? (
+                                            <View className="mt-2 flex-row items-center">
+                                                <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                                                <Text className="ml-1.5 text-xs font-semibold text-[#16A34A]">
+                                                    Email verified
+                                                </Text>
+                                            </View>
+                                        ) : (
+                                            <TouchableOpacity
+                                                onPress={() => { void handleSendOtp(); }}
+                                                disabled={!canClickVerifyEmail}
+                                                activeOpacity={0.8}
+                                                className={`mt-2 h-10 flex-row items-center justify-center rounded-xl ${
+                                                    canClickVerifyEmail ? "bg-[#176B2C]" : "bg-[#CBD5E1]"
+                                                }`}
+                                            >
+                                                {otpSending ? (
+                                                    <>
+                                                        <ActivityIndicator size="small" color="#FFFFFF" />
+                                                        <Text className="ml-2 text-xs font-bold text-white">
+                                                            Sending OTP...
+                                                        </Text>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Ionicons
+                                                            name="shield-checkmark-outline"
+                                                            size={15}
+                                                            color={canClickVerifyEmail ? "#FFFFFF" : "#64748B"}
+                                                        />
+                                                        <Text
+                                                            className={`ml-1.5 text-xs font-bold ${
+                                                                canClickVerifyEmail ? "text-white" : "text-[#64748B]"
+                                                            }`}
+                                                        >
+                                                            Verify Email
+                                                        </Text>
+                                                    </>
+                                                )}
+                                            </TouchableOpacity>
+                                        )
+                                    )}
+                                </View>
 
                                 {/* Phone */}
                                 <FormField
@@ -472,6 +589,47 @@ const AccountDetailsScreen = ({
                 }}
                 onClose={() => setAlreadyRegisteredVisible(false)}
             />
+
+            <EmailOtpModal
+                visible={otpModalVisible}
+                email={email.trim().toLowerCase()}
+                verifying={otpVerifying}
+                resending={otpSending}
+                onConfirm={(code) => { void handleVerifyOtp(code); }}
+                onResend={handleSendOtp}
+                onCancel={() => setOtpModalVisible(false)}
+            />
+
+            <Modal
+                visible={wrongOtpVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setWrongOtpVisible(false)}
+            >
+                <View className="flex-1 items-center justify-center bg-black/50 px-6">
+                    <View
+                        className="w-full max-w-[380px] rounded-3xl bg-white p-6 shadow-xl"
+                        style={{ elevation: 8 }}
+                    >
+                        <View className="mb-4 h-12 w-12 items-center justify-center self-center rounded-full bg-red-50">
+                            <Ionicons name="close-circle-outline" size={28} color="#DC2626" />
+                        </View>
+                        <Text className="mb-2 text-center text-lg font-bold text-[#1F2937]">
+                            Wrong OTP
+                        </Text>
+                        <Text className="mb-6 text-center text-sm leading-5 text-[#6B7280]">
+                            {wrongOtpMessage || "The OTP you entered is wrong or expired. Please verify your email again."}
+                        </Text>
+                        <TouchableOpacity
+                            activeOpacity={0.85}
+                            onPress={() => setWrongOtpVisible(false)}
+                            className="h-12 items-center justify-center rounded-2xl bg-[#176B2C]"
+                        >
+                            <Text className="text-sm font-bold text-white">OK</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 };
@@ -487,6 +645,8 @@ interface FormFieldProps {
     autoComplete?: "name" | "email" | "tel" | "new-password";
     editable?: boolean;
     isPassword?: boolean;
+    verified?: boolean;
+    noBottomMargin?: boolean;
     isSmallDevice?: boolean;
 }
 
@@ -501,12 +661,14 @@ const FormField = ({
     autoComplete,
     editable = true,
     isPassword = false,
+    verified = false,
+    noBottomMargin = false,
     isSmallDevice = false,
 }: FormFieldProps) => {
     const [hidden, setHidden] = useState(true);
 
     return (
-        <View className={isSmallDevice ? "mb-3" : "mb-3.5"}>
+        <View className={noBottomMargin ? "" : isSmallDevice ? "mb-3" : "mb-3.5"}>
             <Text className="mb-1.5 text-[13px] font-semibold text-[#344054]">
                 {label}
             </Text>
@@ -514,15 +676,19 @@ const FormField = ({
             <View
                 className={`${
                     isSmallDevice ? "h-[42px]" : "h-[46px]"
-                } flex-row items-center rounded-[11px] border border-[#E0E5EB] px-2.5 ${
-                    editable ? "bg-white" : "bg-[#F3F4F6]"
+                } flex-row items-center rounded-[11px] border px-2.5 ${
+                    verified
+                        ? "border-[#16A34A] bg-[#F0FDF4]"
+                        : editable
+                          ? "border-[#E0E5EB] bg-white"
+                          : "border-[#E0E5EB] bg-[#F3F4F6]"
                 }`}
             >
-                <Ionicons name={icon} size={isSmallDevice ? 16 : 18} color="#94A3B8" />
+                <Ionicons name={icon} size={isSmallDevice ? 16 : 18} color={verified ? "#16A34A" : "#94A3B8"} />
 
                 <TextInput
                     className={`ml-2 flex-1 h-full text-[14px] ${
-                        editable ? "text-[#344054]" : "text-[#6B7280]"
+                        editable ? "text-[#344054]" : "text-[#4B5563]"
                     }`}
                     style={{ height: "100%" }}
                     placeholder={placeholder}
@@ -535,6 +701,14 @@ const FormField = ({
                     editable={editable}
                     secureTextEntry={isPassword ? hidden : false}
                 />
+
+                {verified && !isPassword && (
+                    <Ionicons
+                        name="checkmark-circle"
+                        size={isSmallDevice ? 18 : 20}
+                        color="#16A34A"
+                    />
+                )}
 
                 {isPassword && (
                     <TouchableOpacity

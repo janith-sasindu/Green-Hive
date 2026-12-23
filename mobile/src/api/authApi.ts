@@ -41,6 +41,7 @@ export interface RegisterPayload {
   role: 'farmer' | 'seller' | 'transporter';
   vehicleType?: string;
   vehiclePlate?: string;
+  emailVerificationToken?: string;
 }
 
 export interface GoogleAuthResponse {
@@ -97,6 +98,36 @@ export function extractAuthErrorMessage(err: unknown, fallback: string): string 
 export const authApi = {
   async getRoles(): Promise<AuthRolesResponse> {
     const { data } = await apiClient.get<AuthRolesResponse>('/auth/roles');
+    return data;
+  },
+
+  async sendOtp(email: string): Promise<{
+    success: boolean;
+    message: string;
+    expiresInSeconds?: number;
+    resendAfterSeconds?: number;
+  }> {
+    const { data } = await apiClient.post(
+      '/auth/send-otp',
+      { email: email.trim().toLowerCase() },
+      { timeout: 15000 }
+    );
+    return data;
+  },
+
+  async verifyOtp(
+    email: string,
+    code: string
+  ): Promise<{
+    success: boolean;
+    message: string;
+    emailVerificationToken: string;
+  }> {
+    const { data } = await apiClient.post(
+      '/auth/verify-otp',
+      { email: email.trim().toLowerCase(), code: code.trim() },
+      { timeout: 15000 }
+    );
     return data;
   },
 

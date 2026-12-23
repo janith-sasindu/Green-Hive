@@ -7,12 +7,18 @@ import {
   loginAccount,
   registerAccount,
   resetPassword,
+  sendRegistrationOtp,
+  verifyRegistrationOtp,
 } from "../controllers/auth.controller";
 
 const router = Router();
 
 // Welcome / Role Selection / Auth Capabilities
 router.get("/roles", getAuthRoles);
+
+// Email Verification OTP (Registration)
+router.post("/send-otp", json(), sendRegistrationOtp);
+router.post("/verify-otp", json(), verifyRegistrationOtp);
 
 // Account Registration
 router.post("/register", json(), registerAccount);

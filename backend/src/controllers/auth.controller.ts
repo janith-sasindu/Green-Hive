@@ -20,6 +20,7 @@ import {
   normalizeText,
   signAuthToken,
 } from '../utils/authHelpers';
+import { isBrevoConfigured, sendOtpEmail } from '../utils/emailService';
 
 export interface GoogleUserProfile {
   googleId: string;
@@ -151,8 +152,171 @@ function validateRegistrationFields(params: AccountValidationParams): string | n
 }
 
 /**
+ * POST /api/auth/send-otp
+ * Generates and emails a 6-digit OTP to verify ownership of a registration email address.
+ */
+export const sendRegistrationOtp = async (req: Request, res: Response) => {
+  const email = normalizeText(req.body?.email).toLowerCase();
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
+  }
+
+  try {
+    await ensureAuthSchema();
+
+    const [existingUsers] = await pool.execute<RowDataPacket[]>(
+      'SELECT id FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    if (existingUsers.length > 0) {
+      return res.status(409).json({
+        success: false,
+        alreadyRegistered: true,
+        message: 'An account already exists for this email. Please sign in instead.',
+      });
+    }
+
+    const [recentOtps] = await pool.execute<RowDataPacket[]>(
+      'SELECT id, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS elapsed_seconds FROM email_otps WHERE email = ? ORDER BY id DESC LIMIT 1',
+      [email]
+    );
+    if (recentOtps.length > 0) {
+      const elapsed = Number(recentOtps[0].elapsed_seconds);
+      if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < 55) {
+        const waitSeconds = Math.max(1, 60 - elapsed);
+        return res.status(429).json({
+          success: false,
+          retryAfterSeconds: waitSeconds,
+          message: `Please wait ${waitSeconds} seconds before requesting another OTP.`,
+        });
+      }
+    }
+
+    const code = String(randomInt(100000, 1000000));
+    const codeHash = await bcrypt.hash(code, 10);
+
+    await pool.execute('UPDATE email_otps SET used = 1 WHERE email = ? AND used = 0', [email]);
+    const [insertResult] = await pool.execute<ResultSetHeader>(
+      `INSERT INTO email_otps (email, code_hash, expires_at)
+       VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))`,
+      [email, codeHash]
+    );
+
+    try {
+      await sendOtpEmail({ toEmail: email, code, purpose: 'register' });
+    } catch (emailError) {
+      await pool.execute('UPDATE email_otps SET used = 1 WHERE id = ?', [insertResult.insertId]);
+      console.error('Send registration OTP email error:', emailError);
+      return res.status(502).json({
+        success: false,
+        message: 'Unable to send OTP email right now. Please check your email address and try again.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `OTP has been sent to ${email}. Check your inbox.`,
+      expiresInSeconds: 600,
+      resendAfterSeconds: 60,
+    });
+  } catch (error) {
+    console.error('Send registration OTP error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to send OTP right now. Please try again.',
+    });
+  }
+};
+
+/**
+ * POST /api/auth/verify-otp
+ * Verifies the 6-digit email OTP and issues a short-lived registration verification token.
+ */
+export const verifyRegistrationOtp = async (req: Request, res: Response) => {
+  const email = normalizeText(req.body?.email).toLowerCase();
+  const code = normalizeText(req.body?.code);
+
+  if (!isValidEmail(email) || email.length > 150) {
+    return res.status(400).json({ success: false, message: EMAIL_VALIDATION_MESSAGE });
+  }
+
+  if (!/^\d{6}$/.test(code)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Wrong OTP. Please enter the 6-digit code sent to your email.',
+    });
+  }
+
+  const secret = getJwtSecret();
+  if (!secret) {
+    return res.status(500).json({
+      success: false,
+      message: 'Server authentication configuration is incomplete.',
+    });
+  }
+
+  try {
+    await ensureAuthSchema();
+
+    const [otpRows] = await pool.execute<RowDataPacket[]>(
+      `SELECT id, code_hash, attempts
+       FROM email_otps
+       WHERE email = ? AND used = 0 AND expires_at > NOW()
+       ORDER BY id DESC
+       LIMIT 1`,
+      [email]
+    );
+    const otpRecord = otpRows[0];
+
+    if (!otpRecord) {
+      return res.status(400).json({
+        success: false,
+        message: 'Wrong OTP or your verification code has expired. Please request a new OTP.',
+      });
+    }
+
+    if (Number(otpRecord.attempts) >= 5) {
+      await pool.execute('UPDATE email_otps SET used = 1 WHERE id = ?', [otpRecord.id]);
+      return res.status(400).json({
+        success: false,
+        message: 'Wrong OTP entered too many times. Please request a new OTP.',
+      });
+    }
+
+    const matches = await bcrypt.compare(code, otpRecord.code_hash);
+    if (!matches) {
+      await pool.execute('UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?', [otpRecord.id]);
+      return res.status(400).json({
+        success: false,
+        message: 'Wrong OTP. Please check the code and verify again.',
+      });
+    }
+
+    await pool.execute('UPDATE email_otps SET verified = 1, used = 1 WHERE id = ?', [otpRecord.id]);
+
+    const emailVerificationToken = jwt.sign(
+      { email, otpId: Number(otpRecord.id), purpose: 'register_email_verification' },
+      secret,
+      { algorithm: 'HS256', expiresIn: '30m' }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Email verified successfully.',
+      emailVerificationToken,
+    });
+  } catch (error) {
+    console.error('Verify registration OTP error:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to verify OTP right now. Please try again.',
+    });
+  }
+};
+
+/**
  * POST /api/auth/register
- * Registers a Farmer, Retail Seller, or Transporter account.
+ * Registers a Farmer, Retail Seller, or Transporter account after email OTP verification.
  */
 export const registerAccount = async (req: Request, res: Response) => {
   const name = normalizeText(req.body?.fullName);
@@ -163,6 +327,7 @@ export const registerAccount = async (req: Request, res: Response) => {
   const password = req.body?.password;
   const vehicleType = normalizeText(req.body?.vehicleType);
   const plate = normalizeText(req.body?.vehiclePlate).toUpperCase();
+  const emailVerificationToken = normalizeText(req.body?.emailVerificationToken);
 
   const validationError = validateRegistrationFields({
     name,
@@ -183,8 +348,56 @@ export const registerAccount = async (req: Request, res: Response) => {
     });
   }
 
+  const secret = getJwtSecret();
+  if (!secret) {
+    return res.status(500).json({
+      success: false,
+      message: 'Server authentication configuration is incomplete.',
+    });
+  }
+
+  let verifiedOtpId: number | null = null;
+  if (emailVerificationToken) {
+    try {
+      const decoded = jwt.verify(emailVerificationToken, secret, { algorithms: ['HS256'] }) as {
+        email?: string;
+        otpId?: number;
+        purpose?: string;
+      };
+      if (
+        decoded.purpose === 'register_email_verification' &&
+        decoded.email?.toLowerCase() === email &&
+        typeof decoded.otpId === 'number' &&
+        Number.isInteger(decoded.otpId)
+      ) {
+        verifiedOtpId = decoded.otpId;
+      }
+    } catch {
+      verifiedOtpId = null;
+    }
+  }
+
+  if (!verifiedOtpId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please verify your email address with the OTP before creating an account.',
+    });
+  }
+
   try {
     await ensureAuthSchema();
+
+    const [otpRows] = await pool.execute<RowDataPacket[]>(
+      'SELECT id FROM email_otps WHERE id = ? AND email = ? AND verified = 1 LIMIT 1',
+      [verifiedOtpId, email]
+    );
+    if (otpRows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email verification has expired or is invalid. Please verify your email again.',
+      });
+    }
+
     const hash = await bcrypt.hash(password, 12);
     const encryptedPlate = role === 'transporter' ? encryptVehiclePlate(plate) : null;
 
@@ -208,8 +421,7 @@ export const registerAccount = async (req: Request, res: Response) => {
 
       await conn.commit();
 
-      const secret = getJwtSecret();
-      const token = secret ? signAuthToken(userId, role, secret) : undefined;
+      const token = signAuthToken(userId, role, secret);
 
       return res.status(201).json({
         success: true,
@@ -571,6 +783,20 @@ export const forgotPassword = async (req: Request, res: Response) => {
        VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
       [user.id, email, codeHash]
     );
+
+    if (isBrevoConfigured()) {
+      try {
+        await sendOtpEmail({ toEmail: email, code, purpose: 'reset_password' });
+      } catch (emailErr) {
+        console.error('Forgot password email send error:', emailErr);
+        if (process.env.NODE_ENV === 'production') {
+          return res.status(502).json({
+            success: false,
+            message: 'Unable to send reset code email right now. Please try again.',
+          });
+        }
+      }
+    }
 
     const payload: Record<string, any> = {
       success: true,
