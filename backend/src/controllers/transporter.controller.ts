@@ -3,7 +3,7 @@ import { encryptVehiclePlate, decryptVehiclePlate } from '../config/vehiclePlate
 import { Request, Response } from 'express';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
-import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
 import {
   DEFAULT_TRANSPORTER_PROFILE,
   DEFAULT_BANK_DETAILS,
@@ -1524,6 +1524,7 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
       name,
       phone,
       email,
+      emailVerificationToken,
       baseLocation,
       vehicleType,
       vehiclePlate,
@@ -1546,6 +1547,24 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
     const trimmedName = name.trim();
     const trimmedPhone = phone ? phone.trim() : '';
     const trimmedEmail = email ? String(email).trim().toLowerCase() : '';
+    if (trimmedEmail) {
+      const [userRows] = await pool.query<RowDataPacket[]>(
+        `SELECT email FROM users WHERE id = ? AND role = 'transporter' LIMIT 1`,
+        [transporterId]
+      );
+      const currentEmail = typeof userRows[0]?.email === 'string'
+        ? userRows[0].email.trim().toLowerCase()
+        : '';
+      if (trimmedEmail !== currentEmail) {
+        const otpOk = await verifyEmailOtpToken(trimmedEmail, emailVerificationToken);
+        if (!otpOk) {
+          return res.status(400).json({
+            success: false,
+            message: 'Please verify your new email address with the OTP before saving changes.',
+          });
+        }
+      }
+    }
     const trimmedLocation = baseLocation ? baseLocation.trim() : '';
     const trimmedVehicle = vehicleType == null ? null : await vehicleTypeForUpdate(transporterId, vehicleType);
     if (vehicleType != null && !trimmedVehicle) {
@@ -1625,6 +1644,12 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
       },
     });
   } catch (error: any) {
+    if (error?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({
+        success: false,
+        message: 'An account already exists for this email.',
+      });
+    }
     console.error('Error updating profile:', error);
     return res.status(500).json({
       success: false,

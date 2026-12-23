@@ -35,8 +35,11 @@ const unwrap = async <T = object>(request: Promise<{ data: SellerResponse<T> }>)
 
 export const sellerApi = {
   getState: () => unwrap(apiClient.get('/seller/state')),
-  updateProfile: (changes: Partial<Pick<SellerProfile, 'phone' | 'email' | 'location' | 'avatarUri'>>) =>
-    unwrap(apiClient.put('/seller/profile', changes)),
+  updateProfile: (
+    changes: Partial<Pick<SellerProfile, 'phone' | 'email' | 'location' | 'avatarUri'>> & {
+      emailVerificationToken?: string;
+    },
+  ) => unwrap(apiClient.put('/seller/profile', changes)),
   createRequirement: (input: CreateRequirementInput) =>
     unwrap<{ requirementId: number }>(apiClient.post('/seller/requirements', input)),
   rejectFulfillmentRequest: (requestId: number) =>

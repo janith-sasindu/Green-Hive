@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { MarketplaceRequest, requireMarketplaceRole } from '../middleware/marketplaceAuth';
 import { pool } from '../config/db';
-import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
 import {
   loginFarmer,
   getFarmerProfile,
@@ -188,6 +188,19 @@ router.put('/profile', async (req: MarketplaceRequest, res, next) => {
     return res.status(400).json({ message: 'Enter valid profile details.' });
   }
   try {
+    const [[currentUser]] = await pool.execute<import('mysql2').RowDataPacket[]>(
+      'SELECT email FROM users WHERE id = ? LIMIT 1',
+      [req.user!.id],
+    );
+    const currentEmail = typeof currentUser?.email === 'string' ? currentUser.email.trim().toLowerCase() : '';
+    if (email !== currentEmail) {
+      const otpOk = await verifyEmailOtpToken(email, req.body.emailVerificationToken);
+      if (!otpOk) {
+        return res.status(400).json({
+          message: 'Please verify your new email address with the OTP before saving changes.',
+        });
+      }
+    }
     await pool.execute('UPDATE users SET name = ?, email = ?, phone = ?, location = ? WHERE id = ?',
       [name, email, phone, location, req.user!.id]);
     await pool.execute('UPDATE farmer_profiles SET farm_location = ? WHERE user_id = ?',

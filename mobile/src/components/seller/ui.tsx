@@ -213,9 +213,10 @@ interface FormFieldProps extends TextInputProps {
   icon?: FeatherIconName;
   error?: string;
   suffix?: string;
+  rightIcon?: React.ReactNode;
 }
 
-export const FormField = ({ label, icon, error, suffix, multiline, ...inputProps }: FormFieldProps) => {
+export const FormField = ({ label, icon, error, suffix, rightIcon, multiline, ...inputProps }: FormFieldProps) => {
   const theme = useSellerTheme();
   return (
     <View className="mb-4">
@@ -236,6 +237,7 @@ export const FormField = ({ label, icon, error, suffix, multiline, ...inputProps
           className={`flex-1 py-3 text-base ${ink.strong}`}
         />
         {suffix && <Text className={`ml-2 text-sm font-semibold ${ink.faint}`}>{suffix}</Text>}
+        {rightIcon && <View className="ml-2">{rightIcon}</View>}
       </View>
       {error && <Text className="mt-1 text-xs text-red-500">{error}</Text>}
     </View>

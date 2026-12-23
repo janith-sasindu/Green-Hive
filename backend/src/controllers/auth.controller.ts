@@ -19,6 +19,7 @@ import {
   normalizeRole,
   normalizeText,
   signAuthToken,
+  verifyEmailOtpToken,
 } from '../utils/authHelpers';
 import { isBrevoConfigured, sendOtpEmail } from '../utils/emailService';
 
@@ -356,45 +357,12 @@ export const registerAccount = async (req: Request, res: Response) => {
     });
   }
 
-  let verifiedOtpId: number | null = null;
-  if (emailVerificationToken) {
-    try {
-      const decoded = jwt.verify(emailVerificationToken, secret, { algorithms: ['HS256'] }) as {
-        email?: string;
-        otpId?: number;
-        purpose?: string;
-      };
-      if (
-        decoded.purpose === 'register_email_verification' &&
-        decoded.email?.toLowerCase() === email &&
-        typeof decoded.otpId === 'number' &&
-        Number.isInteger(decoded.otpId)
-      ) {
-        verifiedOtpId = decoded.otpId;
-      }
-    } catch {
-      verifiedOtpId = null;
-    }
-  }
-
-  if (!verifiedOtpId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please verify your email address with the OTP before creating an account.',
-    });
-  }
-
   try {
-    await ensureAuthSchema();
-
-    const [otpRows] = await pool.execute<RowDataPacket[]>(
-      'SELECT id FROM email_otps WHERE id = ? AND email = ? AND verified = 1 LIMIT 1',
-      [verifiedOtpId, email]
-    );
-    if (otpRows.length === 0) {
+    const otpVerified = await verifyEmailOtpToken(email, emailVerificationToken);
+    if (!otpVerified) {
       return res.status(400).json({
         success: false,
-        message: 'Email verification has expired or is invalid. Please verify your email again.',
+        message: 'Please verify your email address with the OTP before creating an account.',
       });
     }
 

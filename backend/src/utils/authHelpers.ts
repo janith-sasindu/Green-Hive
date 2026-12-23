@@ -267,3 +267,42 @@ export async function ensureAuthSchema(): Promise<void> {
 
   authSchemaEnsured = true;
 }
+
+/**
+ * Verifies a signed email OTP token against the JWT secret and persisted email_otps record.
+ */
+export async function verifyEmailOtpToken(email: string, token: unknown): Promise<boolean> {
+  const normalizedEmail = normalizeText(email).toLowerCase();
+  const rawToken = normalizeText(token);
+  const secret = getJwtSecret();
+
+  if (!normalizedEmail || !rawToken || !secret) return false;
+
+  let otpId: number | null = null;
+  try {
+    const decoded = jwt.verify(rawToken, secret, { algorithms: ['HS256'] }) as {
+      email?: string;
+      otpId?: number;
+      purpose?: string;
+    };
+    if (
+      decoded.purpose === 'register_email_verification' &&
+      decoded.email?.toLowerCase() === normalizedEmail &&
+      typeof decoded.otpId === 'number' &&
+      Number.isInteger(decoded.otpId)
+    ) {
+      otpId = decoded.otpId;
+    }
+  } catch {
+    return false;
+  }
+
+  if (!otpId) return false;
+
+  await ensureAuthSchema();
+  const [rows] = await pool.execute<RowDataPacket[]>(
+    'SELECT id FROM email_otps WHERE id = ? AND email = ? AND verified = 1 LIMIT 1',
+    [otpId, normalizedEmail]
+  );
+  return rows.length > 0;
+}

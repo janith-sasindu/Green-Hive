@@ -10,7 +10,6 @@ import {
     Platform,
     Alert,
     ActivityIndicator,
-    Modal,
     useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,6 +24,7 @@ import {
 } from "../../api/authApi";
 import { AlreadyRegisteredModal } from "../../components/auth/AlreadyRegisteredModal";
 import { EmailOtpModal } from "../../components/auth/EmailOtpModal";
+import { WrongOtpModal } from "../../components/auth/WrongOtpModal";
 import { showAlert } from "../../utils/platformAlert";
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from "../../utils/validation";
 import { setSession } from "../../api/client";
@@ -600,36 +600,11 @@ const AccountDetailsScreen = ({
                 onCancel={() => setOtpModalVisible(false)}
             />
 
-            <Modal
+            <WrongOtpModal
                 visible={wrongOtpVisible}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setWrongOtpVisible(false)}
-            >
-                <View className="flex-1 items-center justify-center bg-black/50 px-6">
-                    <View
-                        className="w-full max-w-[380px] rounded-3xl bg-white p-6 shadow-xl"
-                        style={{ elevation: 8 }}
-                    >
-                        <View className="mb-4 h-12 w-12 items-center justify-center self-center rounded-full bg-red-50">
-                            <Ionicons name="close-circle-outline" size={28} color="#DC2626" />
-                        </View>
-                        <Text className="mb-2 text-center text-lg font-bold text-[#1F2937]">
-                            Wrong OTP
-                        </Text>
-                        <Text className="mb-6 text-center text-sm leading-5 text-[#6B7280]">
-                            {wrongOtpMessage || "The OTP you entered is wrong or expired. Please verify your email again."}
-                        </Text>
-                        <TouchableOpacity
-                            activeOpacity={0.85}
-                            onPress={() => setWrongOtpVisible(false)}
-                            className="h-12 items-center justify-center rounded-2xl bg-[#176B2C]"
-                        >
-                            <Text className="text-sm font-bold text-white">OK</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
+                message={wrongOtpMessage}
+                onClose={() => setWrongOtpVisible(false)}
+            />
         </View>
     );
 };

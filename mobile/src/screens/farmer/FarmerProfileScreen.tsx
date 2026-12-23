@@ -380,13 +380,17 @@ export const FarmerProfileScreen = ({
         isDark={isDark}
         onClose={() => setEditProfileVisible(false)}
         onReopen={() => setEditProfileVisible(true)}
-        onSave={async profile => {
+        onSave={async (profile, emailVerificationToken) => {
           try {
-            await apiClient.put("/farmer/profile", profile);
+            await apiClient.put("/farmer/profile", {
+              ...profile,
+              emailVerificationToken,
+            });
             setFarmerProfile(profile);
             onProfileUpdated?.({ name: profile.name, location: profile.location });
-          } catch {
-            Alert.alert("Unable to save profile", "Check your details and try again.");
+          } catch (err: any) {
+            const msg = err?.response?.data?.message || "Check your details and try again.";
+            Alert.alert("Unable to save profile", msg);
           }
         }}
       />

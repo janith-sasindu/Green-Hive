@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { PoolConnection } from 'mysql2/promise';
 import { pool } from '../config/db';
-import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
+import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
 
 /**
  * Retail Seller module. The server owns the workflow rules (ordering, requirements,
@@ -373,26 +373,45 @@ const getOwnOrder = async (conn: PoolConnection, sellerId: number, orderId: numb
 export const getState = handler(async () => undefined);
 
 export const updateProfile = handler(async (req) => {
-  const { phone, email, location, avatarUri } = req.body ?? {};
+  const { phone, email, location, avatarUri, emailVerificationToken } = req.body ?? {};
   const normalizedEmail = email !== undefined ? String(email).trim().toLowerCase() : undefined;
   if (normalizedEmail !== undefined && (!isValidEmail(normalizedEmail) || normalizedEmail.length > 150)) {
     throw new HttpError(400, EMAIL_VALIDATION_MESSAGE);
   }
   const sellerId = req.sellerId!;
-  await withTransaction(async (conn) => {
-    if (phone !== undefined || normalizedEmail !== undefined || location !== undefined) {
-      await conn.query(
-        `UPDATE users SET phone = COALESCE(?, phone), email = COALESCE(?, email), location = COALESCE(?, location) WHERE id = ?`,
-        [phone ?? null, normalizedEmail ?? null, location ?? null, sellerId],
-      );
+  if (normalizedEmail !== undefined) {
+    const [rows] = await pool.query(`SELECT email FROM users WHERE id = ? LIMIT 1`, [sellerId]);
+    const currentEmail = typeof (rows as Row[])[0]?.email === 'string'
+      ? String((rows as Row[])[0].email).trim().toLowerCase()
+      : '';
+    if (normalizedEmail !== currentEmail) {
+      const otpOk = await verifyEmailOtpToken(normalizedEmail, emailVerificationToken);
+      if (!otpOk) {
+        throw new HttpError(400, 'Please verify your new email address with the OTP before saving changes.');
+      }
     }
-    if (avatarUri !== undefined) {
-      await conn.query(
-        `INSERT INTO seller_profiles (seller_id, avatar_url) VALUES (?, ?) ON DUPLICATE KEY UPDATE avatar_url = VALUES(avatar_url)`,
-        [sellerId, avatarUri],
-      );
+  }
+  try {
+    await withTransaction(async (conn) => {
+      if (phone !== undefined || normalizedEmail !== undefined || location !== undefined) {
+        await conn.query(
+          `UPDATE users SET phone = COALESCE(?, phone), email = COALESCE(?, email), location = COALESCE(?, location) WHERE id = ?`,
+          [phone ?? null, normalizedEmail ?? null, location ?? null, sellerId],
+        );
+      }
+      if (avatarUri !== undefined) {
+        await conn.query(
+          `INSERT INTO seller_profiles (seller_id, avatar_url) VALUES (?, ?) ON DUPLICATE KEY UPDATE avatar_url = VALUES(avatar_url)`,
+          [sellerId, avatarUri],
+        );
+      }
+    });
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ER_DUP_ENTRY') {
+      throw new HttpError(409, 'An account already exists for this email.');
     }
-  });
+    throw error;
+  }
 });
 
 export const createRequirement = handler(async (req) => {
