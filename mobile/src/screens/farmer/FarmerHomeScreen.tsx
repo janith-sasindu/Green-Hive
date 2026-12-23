@@ -44,6 +44,16 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [notificationsModalOpen, setNotificationsModalOpen] = useState(false);
+  const [selectedNotification, setSelectedNotification] = useState<{
+    id: number;
+    title: string;
+    message: string;
+    is_read: number;
+    type?: string;
+    icon_emoji?: string;
+    order_id?: string | null;
+    created_at?: string;
+  } | null>(null);
 
   // Dark mode state — owned here and passed to all child screens
   const [isDark, setIsDark] = useState(false);
@@ -52,7 +62,16 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
   const [dashboardState, setDashboardState] = useState<"loading" | "ready" | "error">("loading");
   const [products, setProducts] = useState<{ id: string; name: string; quantity: string; unitPrice: string; status: string; draft: ListingDraft; image?: { uri: string } }[]>([]);
   const [orders, setOrders] = useState<FarmerOrder[]>([]);
-  const [notifications, setNotifications] = useState<{ id: number; title: string; message: string; is_read: number }[]>([]);
+  const [notifications, setNotifications] = useState<{
+    id: number;
+    title: string;
+    message: string;
+    is_read: number;
+    type?: string;
+    icon_emoji?: string;
+    order_id?: string | null;
+    created_at?: string;
+  }[]>([]);
   const [earnings, setEarnings] = useState(0);
   const [pendingRequests, setPendingRequests] = useState(0);
 
@@ -190,9 +209,18 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
               <Text style={{ color: t.titleText }} className="text-xl font-bold">Dashboard</Text>
             </View>
             <View className="flex-row items-center">
-              <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} className="relative p-1.5 mr-2" activeOpacity={0.7}>
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedNotification(null);
+                  setNotificationsModalOpen(true);
+                }}
+                className="relative p-1.5 mr-2"
+                activeOpacity={0.7}
+              >
                 <Ionicons name="notifications-outline" size={23} color={isDark ? "#A7D9B0" : "#374151"} />
-                <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+                {notifications.some(item => !item.is_read) && (
+                  <View className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full bg-red-500 border border-white" />
+                )}
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setActiveTab("Profile")} activeOpacity={0.7} className="h-9 w-9 rounded-full bg-[#1E6F38] items-center justify-center">
                 <Text className="text-white font-bold text-base">{avatarLetter}</Text>
@@ -217,7 +245,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
             <View className="mx-4 mt-2 rounded-[24px] overflow-hidden relative" style={{ backgroundColor: "#166534", elevation: 3, shadowColor: "#166534", shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } }}>
               <View className="absolute -right-10 -top-10 h-44 w-44 rounded-full bg-white/5" />
               <View className="absolute right-12 -bottom-12 h-36 w-36 rounded-full bg-white/5" />
-              <View className="flex-row items-center px-4 pt-4">
+              <View className="flex-row items-center px-4 py-4">
                 <View className="h-14 w-14 rounded-2xl bg-[#28813F] items-center justify-center mr-3.5 border border-white/10">
                   <Text className="text-2xl font-bold text-white">{avatarLetter}</Text>
                 </View>
@@ -232,10 +260,6 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
                   </View>
                 </View>
               </View>
-              <TouchableOpacity onPress={() => setNotificationsModalOpen(true)} activeOpacity={0.8} className="my-3.5 ml-5 self-start flex-row items-center rounded-full bg-[#125324]/90 px-3.5 py-1.5 border border-white/10">
-                <Text className="text-xs mr-1.5">🔔</Text>
-                <Text className="text-xs font-semibold text-[#DCFCE7]">{notifications.filter(item => !item.is_read).length} new notifications</Text>
-              </TouchableOpacity>
             </View>
 
             {/* Stats Grid */}
@@ -359,33 +383,192 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
       {isAddModalOpen && <AddProductModal visible initial={editing?.draft} onClose={() => { setIsAddModalOpen(false); setEditing(undefined); }} onAdd={handleAddProduct} isDark={isDark} />}
 
       {/* ── Notifications Modal ── */}
-      <Modal visible={notificationsModalOpen} transparent animationType="fade" onRequestClose={() => setNotificationsModalOpen(false)}>
-        <TouchableOpacity activeOpacity={1} onPress={() => setNotificationsModalOpen(false)} className="flex-1 bg-black/40 justify-center px-5">
-          <View className="rounded-3xl p-5" style={{ backgroundColor: t.notifBg }}>
-            <View className="flex-row items-center justify-between pb-3" style={{ borderBottomWidth: 1, borderBottomColor: t.notifBorder }}>
-              <View className="flex-row items-center">
-                <Text style={{ color: t.valueText }} className="text-lg font-bold">Notifications</Text>
-                <View style={{ backgroundColor: t.notifBadgeBg }} className="ml-2 px-2 py-0.5 rounded-full">
-                  <Text style={{ color: t.notifBadgeText }} className="text-xs font-bold">{notifications.filter(item => !item.is_read).length} new</Text>
+      <Modal
+        visible={notificationsModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setSelectedNotification(null);
+          setNotificationsModalOpen(false);
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => {
+            setSelectedNotification(null);
+            setNotificationsModalOpen(false);
+          }}
+          className="flex-1 bg-black/40 justify-center px-5"
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
+            className="rounded-3xl p-5 max-h-[80%]"
+            style={{ backgroundColor: t.notifBg }}
+          >
+            {selectedNotification ? (
+              <>
+                <View className="flex-row items-center justify-between pb-3" style={{ borderBottomWidth: 1, borderBottomColor: t.notifBorder }}>
+                  <View className="flex-row items-center flex-1 mr-2">
+                    <TouchableOpacity
+                      onPress={() => setSelectedNotification(null)}
+                      style={{ backgroundColor: t.closeBtnBg }}
+                      className="h-8 w-8 rounded-full items-center justify-center mr-2.5"
+                      accessibilityLabel="Back to notifications"
+                    >
+                      <Ionicons name="arrow-back" size={18} color={isDark ? "#A7D9B0" : "#374151"} />
+                    </TouchableOpacity>
+                    <Text style={{ color: t.valueText }} className="text-lg font-bold" numberOfLines={1}>
+                      Notification Details
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedNotification(null);
+                      setNotificationsModalOpen(false);
+                    }}
+                    style={{ backgroundColor: t.closeBtnBg }}
+                    className="h-8 w-8 rounded-full items-center justify-center"
+                  >
+                    <Ionicons name="close" size={18} color={isDark ? "#A7D9B0" : "#6B7280"} />
+                  </TouchableOpacity>
                 </View>
-              </View>
-              <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} style={{ backgroundColor: t.closeBtnBg }} className="h-8 w-8 rounded-full items-center justify-center">
-                <Ionicons name="close" size={18} color={isDark ? "#A7D9B0" : "#6B7280"} />
-              </TouchableOpacity>
-            </View>
-            <View className="py-3 gap-3">
-              {!notifications.length && <Text style={{ color: t.subText }}>No notifications yet.</Text>}
-              {notifications.map(item => (
-                <View key={item.id} className="p-3">
-                  <Text style={{ color: t.titleText }} className="font-bold">{item.title}</Text>
-                  <Text style={{ color: t.subText }}>{item.message}</Text>
+
+                <ScrollView className="py-4" showsVerticalScrollIndicator={false}>
+                  <View className="flex-row items-center mb-3">
+                    <View
+                      style={{ backgroundColor: t.iconBgGreen }}
+                      className="h-11 w-11 rounded-2xl items-center justify-center mr-3"
+                    >
+                      <Text className="text-xl">{selectedNotification.icon_emoji || "🌾"}</Text>
+                    </View>
+                    <View className="flex-1">
+                      <Text style={{ color: t.titleText }} className="text-base font-bold">
+                        {selectedNotification.title}
+                      </Text>
+                      <View className="flex-row items-center flex-wrap gap-2 mt-1">
+                        {selectedNotification.type && (
+                          <View style={{ backgroundColor: t.notifBadgeBg }} className="px-2 py-0.5 rounded-full">
+                            <Text style={{ color: t.notifBadgeText }} className="text-[11px] font-semibold capitalize">
+                              {selectedNotification.type}
+                            </Text>
+                          </View>
+                        )}
+                        {selectedNotification.order_id && (
+                          <Text style={{ color: t.subText }} className="text-xs font-medium">
+                            Ref: {selectedNotification.order_id}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  </View>
+
+                  <View
+                    className="rounded-2xl p-4 mt-1"
+                    style={{
+                      backgroundColor: isDark ? "#172116" : "#F9FAFB",
+                      borderWidth: 1,
+                      borderColor: t.notifBorder,
+                    }}
+                  >
+                    <Text style={{ color: t.titleText }} className="text-sm leading-6">
+                      {selectedNotification.message}
+                    </Text>
+                    {selectedNotification.created_at && (
+                      <Text style={{ color: t.subText }} className="text-xs mt-3">
+                        {new Date(selectedNotification.created_at).toLocaleString()}
+                      </Text>
+                    )}
+                  </View>
+                </ScrollView>
+
+                <View className="flex-row gap-2.5 mt-2">
+                  <TouchableOpacity
+                    onPress={() => setSelectedNotification(null)}
+                    className="flex-1 py-3 rounded-xl items-center justify-center"
+                    style={{ backgroundColor: t.closeBtnBg }}
+                  >
+                    <Text style={{ color: t.titleText }} className="text-xs font-bold">All Notifications</Text>
+                  </TouchableOpacity>
+                  {(selectedNotification.type === "order" || selectedNotification.type === "pickup" || selectedNotification.type === "payment" || selectedNotification.order_id?.startsWith("#REQ-")) && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        const targetTab = selectedNotification.order_id?.startsWith("#REQ-") ? "Requirements" : "Orders";
+                        setSelectedNotification(null);
+                        setNotificationsModalOpen(false);
+                        setActiveTab(targetTab);
+                      }}
+                      className="flex-1 py-3 rounded-xl items-center justify-center"
+                      style={{ backgroundColor: "#166534" }}
+                    >
+                      <Text className="text-xs font-bold text-white">
+                        {selectedNotification.order_id?.startsWith("#REQ-") ? "View Requirements" : "View Orders"}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-              ))}
-            </View>
-            <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} className="mt-2 py-3 rounded-xl items-center justify-center" style={{ backgroundColor: "#166534" }}>
-              <Text className="text-xs font-bold text-white">Dismiss</Text>
-            </TouchableOpacity>
-          </View>
+              </>
+            ) : (
+              <>
+                <View className="flex-row items-center justify-between pb-3" style={{ borderBottomWidth: 1, borderBottomColor: t.notifBorder }}>
+                  <View className="flex-row items-center">
+                    <Text style={{ color: t.valueText }} className="text-lg font-bold">Notifications</Text>
+                    <View style={{ backgroundColor: t.notifBadgeBg }} className="ml-2 px-2 py-0.5 rounded-full">
+                      <Text style={{ color: t.notifBadgeText }} className="text-xs font-bold">{notifications.filter(item => !item.is_read).length} new</Text>
+                    </View>
+                  </View>
+                  <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} style={{ backgroundColor: t.closeBtnBg }} className="h-8 w-8 rounded-full items-center justify-center">
+                    <Ionicons name="close" size={18} color={isDark ? "#A7D9B0" : "#6B7280"} />
+                  </TouchableOpacity>
+                </View>
+                <ScrollView className="py-3" showsVerticalScrollIndicator={false}>
+                  {!notifications.length && <Text style={{ color: t.subText }} className="py-4 text-center">No notifications yet.</Text>}
+                  <View className="gap-2.5">
+                    {notifications.map(item => (
+                      <TouchableOpacity
+                        key={item.id}
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          setSelectedNotification({ ...item, is_read: 1 });
+                          if (!item.is_read) {
+                            setNotifications(prev =>
+                              prev.map(n => (n.id === item.id ? { ...n, is_read: 1 } : n))
+                            );
+                            apiClient.patch(`/farmer/notifications/${item.id}/read`).catch(() => {});
+                          }
+                        }}
+                        className="p-3 rounded-2xl flex-row items-center"
+                        style={{
+                          backgroundColor: !item.is_read ? (isDark ? "#1E3324" : "#F0FDF4") : "transparent",
+                          borderWidth: 1,
+                          borderColor: !item.is_read ? (isDark ? "#2A4D32" : "#BBF7D0") : t.notifBorder,
+                        }}
+                      >
+                        <View className="h-9 w-9 rounded-xl items-center justify-center mr-3" style={{ backgroundColor: t.iconBgGreen }}>
+                          <Text className="text-base">{item.icon_emoji || "🌾"}</Text>
+                        </View>
+                        <View className="flex-1 mr-2">
+                          <View className="flex-row items-center">
+                            {!item.is_read && <View className="h-2 w-2 rounded-full bg-[#16A34A] mr-1.5" />}
+                            <Text style={{ color: t.titleText }} className="font-bold text-sm flex-1" numberOfLines={1}>
+                              {item.title}
+                            </Text>
+                          </View>
+                          <Text style={{ color: t.subText }} className="text-xs mt-0.5" numberOfLines={2}>
+                            {item.message}
+                          </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={16} color={t.subText} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </ScrollView>
+                <TouchableOpacity onPress={() => setNotificationsModalOpen(false)} className="mt-2 py-3 rounded-xl items-center justify-center" style={{ backgroundColor: "#166534" }}>
+                  <Text className="text-xs font-bold text-white">Dismiss</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>

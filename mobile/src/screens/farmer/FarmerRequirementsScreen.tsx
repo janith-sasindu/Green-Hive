@@ -201,27 +201,27 @@ export const FarmerRequirementsScreen = ({
                 className="flex-row items-center justify-between pb-2"
                 style={{ borderBottomWidth: 1, borderBottomColor: t.innerDivider }}
               >
-                <View className="flex-row items-center">
+                <View className="flex-row items-center flex-1 mr-2">
                   <View
                     style={{ backgroundColor: t.iconBg }}
-                    className="h-8 w-8 rounded-lg items-center justify-center mr-2"
+                    className="h-10 w-10 rounded-lg items-center justify-center mr-2.5"
                   >
-                    <Ionicons name="clipboard-outline" size={18} color="#166534" />
+                    <Ionicons name="clipboard-outline" size={23} color="#166534" />
                   </View>
-                  <View>
-                    <Text style={{ color: t.titleText }} className="text-sm font-bold">
+                  <View className="flex-1">
+                    <Text style={{ color: t.titleText }} className="text-[16px] font-bold" numberOfLines={1}>
                       {req.cropName}
                     </Text>
-                    <Text style={{ color: t.subText }} className="text-xs">
+                    <Text style={{ color: t.subText }} className="text-[12px] mt-0.5" numberOfLines={1}>
                       {req.buyerName}
                     </Text>
                   </View>
                 </View>
                 <View className="items-end">
-                  <Text style={{ color: t.priceText }} className="text-xs font-semibold">
+                  <Text style={{ color: t.priceText }} className="text-s font-semibold">
                     {req.targetPrice}
                   </Text>
-                  <Text style={{ color: t.idText }} className="text-[11px]">
+                  <Text style={{ color: t.idText }} className="text-[12px]">
                     {req.id}
                   </Text>
                 </View>
@@ -230,13 +230,13 @@ export const FarmerRequirementsScreen = ({
               {/* Card Body */}
               <View className="flex-row justify-between items-center mt-3 pt-1">
                 <View className="flex-1 mr-3">
-                  <Text style={{ color: t.subText }} className="text-xs">
+                  <Text style={{ color: t.subText }} className="text-[12px]">
                     Required:{" "}
-                    <Text style={{ color: t.valueText }} className="font-semibold">
+                    <Text style={{ color: t.valueText }} className="font-semibold text-[12px]">
                       {req.requiredQuantity}
                     </Text>
                   </Text>
-                  <Text style={{ color: t.subText }} className="text-xs mt-0.5">
+                  <Text style={{ color: t.subText }} className="text-[12px] mt-0.5">
                     📍 {req.location} · ⏰ {req.deadline}
                   </Text>
                   {hasOffered && (

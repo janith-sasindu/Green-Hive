@@ -58,15 +58,40 @@ router.get('/dashboard', async (req: MarketplaceRequest, res, next) => {
       pool.execute(`SELECT id, title, quantity_available, price_per_kg, unit, status, category, location,
         CASE WHEN image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', id, '/image?v=', UNIX_TIMESTAMP(updated_at)) ELSE image_url END AS image_url
         FROM selling_ads WHERE farmer_id = ? AND status <> 'cancelled' ORDER BY id DESC`, [id]),
-      pool.execute(`SELECT o.order_code, o.product_name, o.quantity, o.total_amount,
+      pool.execute(`SELECT o.id, o.order_code, o.product_name, o.quantity, o.unit_price, o.total_amount,
+        o.payment_status, o.delivery_method, o.created_at,
         CASE WHEN o.order_status = 'In Transit' AND EXISTS (
           SELECT 1 FROM transport_jobs j WHERE j.order_id = o.id AND j.status = 'Delivered'
-        ) THEN 'Delivered' ELSE o.order_status END AS order_status, u.name AS buyer
-        FROM orders o JOIN users u ON u.id = o.seller_id WHERE o.farmer_id = ? ORDER BY o.created_at DESC`, [id]),
-      pool.execute('SELECT id, title, message, is_read FROM farmer_notifications WHERE farmer_id = ? ORDER BY id DESC LIMIT 30', [id]),
+        ) THEN 'Delivered' ELSE o.order_status END AS order_status,
+        u.name AS buyer, u.location AS buyer_location, u.phone AS buyer_phone,
+        j.status AS transport_status, j.pickup_location, j.drop_location, j.fee AS transport_fee,
+        tu.name AS transporter_name,
+        CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS image_url
+        FROM orders o
+        JOIN users u ON u.id = o.seller_id
+        LEFT JOIN selling_ads a ON a.id = o.selling_ad_id
+        LEFT JOIN transport_jobs j ON j.id = (
+          SELECT tj.id FROM transport_jobs tj WHERE tj.order_id = o.id ORDER BY tj.id DESC LIMIT 1
+        )
+        LEFT JOIN users tu ON tu.id = j.transporter_id
+        WHERE o.farmer_id = ? ORDER BY o.created_at DESC`, [id]),
+      pool.execute('SELECT id, title, message, type, is_read, icon_emoji, order_id, created_at FROM farmer_notifications WHERE farmer_id = ? ORDER BY id DESC LIMIT 30', [id]),
       pool.execute("SELECT COALESCE(SUM(amount), 0) AS total FROM payments WHERE payee_id = ? AND payment_type = 'product_purchase' AND status = 'Released'", [id]),
     ]);
     res.json({ farmer: farmer ?? null, products, orders, notifications, earnings });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.patch('/notifications/:id/read', async (req: MarketplaceRequest, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ message: 'Invalid notification id' });
+  try {
+    await pool.execute(
+      'UPDATE farmer_notifications SET is_read = 1 WHERE id = ? AND farmer_id = ?',
+      [Number(req.params.id), req.user!.id],
+    );
+    res.json({ success: true });
   } catch (error) {
     next(error);
   }
