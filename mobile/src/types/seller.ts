@@ -10,7 +10,7 @@ export type DeliveryMethod = 'SELF_PICKUP' | 'TRANSPORTATION';
  * Milestone payment state. Product and transportation payments are tracked separately:
  * the product payment is released on pickup, the transportation payment on confirmed delivery.
  */
-export type PaymentStatus = 'NOT_REQUIRED' | 'PENDING' | 'HELD' | 'RELEASED';
+export type PaymentStatus = 'REFUNDED' | 'NOT_REQUIRED' | 'PENDING' | 'HELD' | 'RELEASED';
 
 export interface FarmerSummary {
   id: number;

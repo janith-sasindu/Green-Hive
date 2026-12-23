@@ -3,7 +3,6 @@ import { apiClient } from './client';
 import type {
   CreateRequirementInput,
   NotificationSettings,
-  PlaceOrderInput,
   SellerProfile,
   SellerState,
 } from '../types/seller';
@@ -44,10 +43,7 @@ export const sellerApi = {
     unwrap<{ requirementId: number }>(apiClient.post('/seller/requirements', input)),
   rejectFulfillmentRequest: (requestId: number) =>
     unwrap(apiClient.post(`/seller/fulfillment-requests/${requestId}/reject`)),
-  placeOrder: (input: PlaceOrderInput) => unwrap<{ orderId: number }>(apiClient.post('/seller/orders', input)),
   confirmReceipt: (orderId: number) => unwrap(apiClient.post(`/seller/orders/${orderId}/confirm-receipt`)),
-  approveTransportOffer: (jobId: number, offerId: number) =>
-    unwrap(apiClient.post(`/seller/transport-jobs/${jobId}/offers/${offerId}/approve`)),
   rejectTransportOffer: (jobId: number, offerId: number) =>
     unwrap(apiClient.post(`/seller/transport-jobs/${jobId}/offers/${offerId}/reject`)),
   markNotificationRead: (id: number) => unwrap(apiClient.post(`/seller/notifications/${id}/read`)),

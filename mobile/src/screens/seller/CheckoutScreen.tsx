@@ -354,11 +354,7 @@ export const CheckoutScreen = () => {
 
         <View className="mt-3">
           <PaymentProtectionBanner
-            message={
-              needsTransport
-                ? 'Your order amount is recorded in the app and settles directly with the farmer after the transporter confirms pickup.'
-                : 'Your order amount is recorded in the app and settles directly with the farmer once you confirm receipt of the goods.'
-            }
+            message="Use a Stripe test card. Payment releases are simulated and no real funds will move."
           />
         </View>
 
@@ -380,7 +376,7 @@ export const CheckoutScreen = () => {
           loading={isPaying}
         />
         <Text className={`mt-2 text-center text-[11px] ${ink.faint}`}>
-          Demo checkout: payment is simulated until the payment gateway is connected.
+          Stripe sandbox ? Test cards only
         </Text>
       </View>
     </Screen>
