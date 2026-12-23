@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
-const { randomBytes } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -18,18 +18,35 @@ const dbExports = { pool: unavailablePool };
 require.cache[dbModule] = { id: dbModule, filename: dbModule, loaded: true, exports: dbExports };
 const secret = randomBytes(32).toString('hex');
 process.env.JWT_SECRET = secret;
+process.env.STRIPE_SECRET_KEY = 'sk_test_mock';
+process.env.STRIPE_CURRENCY = 'lkr';
+process.env.STRIPE_WEBHOOK_SECRET = 'whsec_' + secret;
+const stripe = require('../src/config/stripe').sandbox();
+const intents = new Map();
+stripe.paymentIntents.create = async input => {
+  const id = 'pi_' + input.metadata.checkoutId;
+  const intent = { ...input, id, livemode: false, status: 'requires_payment_method', client_secret: id, latest_charge: null };
+  intents.set(id, intent);
+  return intent;
+};
+stripe.paymentIntents.retrieve = async id => intents.get(id);
+stripe.paymentIntents.cancel = async id => Object.assign(intents.get(id), { status: 'canceled' });
+stripe.refunds.create = async ({ payment_intent }) => ({
+  id: 're_' + payment_intent, payment_intent, amount: intents.get(payment_intent).amount, currency: 'lkr', status: 'succeeded',
+});
 process.env.VEHICLE_PLATE_ENCRYPTION_KEY = randomBytes(32).toString('hex');
 const { app, startServer } = require('../src/server');
 
-const roleRouters = ['account', 'farmer', 'seller', 'transporter', 'admin'];
+const roleRouters = ['account', 'farmer', 'seller', 'transporter', 'admin', 'stripe'];
 const publicPaths = new Set([
-  'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/farmer/login',
+  'GET /api/auth/roles', 'POST /api/auth/send-otp', 'POST /api/auth/verify-otp', 'POST /api/auth/google',
+  'POST /api/auth/forgot-password', 'POST /api/auth/reset-password', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/farmer/login',
   'GET /api/farmer/products/:id/image', 'GET /api/admin/health', 'POST /api/admin/login',
 ]);
 function routeInventory() {
   return roleRouters.flatMap(name => {
     const prefix = '/api/' + (name === 'account' ? 'auth' : name);
-    const router = require('../src/routes/' + name + '.routes').default;
+    const router = require('../src/routes/' + (name === 'stripe' ? 'stripeRoutes' : name + '.routes')).default;
     return router.stack.flatMap(({ route }) => route ? Object.keys(route.methods).map(method => {
       const pattern = prefix + route.path;
       return {
@@ -42,10 +59,10 @@ function routeInventory() {
 
 const routes = routeInventory();
 const authenticatedRoutes = routes.filter(route => route.protected);
-const credentials = { email: 'example@test.invalid', password: randomBytes(18).toString('hex') };
+const credentials = { email: 'example@example.com', password: randomBytes(18).toString('hex') };
 const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XcOcAAAAASUVORK5CYII=';
 const validRegistration = {
-  ...credentials, fullName: 'Test Account', phone: '0770000000', role: 'farmer', document: tinyPng,
+  ...credentials, fullName: 'Test Account', location: 'Kandy', phone: '0770000000', role: 'farmer',
 };
 const tokenFor = (id, role, options = {}) => jwt.sign({ id, role }, secret, { expiresIn: '1h', ...options });
 let server;
@@ -104,14 +121,17 @@ describe('HTTP startup, routing, and guard checks without a database', () => {
     await status('GET', '/api/does-not-exist', 404);
     await status('GET', '/api/payments', 404);
   });
+  it('removes both admin approval endpoints', () => {
+    assert(!routes.some(route => route.pattern.startsWith('/api/admin/approvals')));
+  });
   it('returns 400 for malformed registration JSON and 413 over the parser limit', async () => {
     await status('POST', '/api/auth/register', 400, { raw: '{' });
-    await status('POST', '/api/auth/register', 413, { body: { document: 'x'.repeat(15 * 1024 * 1024) } });
+    await status('POST', '/api/auth/register', 413, { body: { fullName: 'x'.repeat(15 * 1024 * 1024) } });
   });
-  it('validates role, email, password, photo and transporter vehicle fields before using SQL', async () => {
+  it('validates role, email, password, OTP and transporter vehicle fields before using SQL', async () => {
     for (const invalid of [
       { role: 'admin' }, { email: 'not-an-email' }, { password: 'short' }, { password: 'x'.repeat(73) },
-      { document: 'bad' }, { document: 'data:image/png;base64,YWJj' }, { role: 'transporter', vehicleType: 'unsupported', vehiclePlate: 'TEST-1234' },
+      {}, { emailVerificationToken: 'invalid' }, { role: 'transporter', vehicleType: 'unsupported', vehiclePlate: 'TEST-1234' },
     ]) {
       await status('POST', '/api/auth/register', 400, { body: { ...validRegistration, ...invalid } });
     }
@@ -125,7 +145,7 @@ describe('HTTP startup, routing, and guard checks without a database', () => {
   });
   it('returns 500 on database failure without exposing details in shared login', async () => {
     const result = await status('POST', '/api/auth/login', 500, { body: credentials });
-    assert.deepEqual(result, { message: 'Unable to sign in. Please try again.' });
+    assert.deepEqual(result, { success: false, message: 'Unable to sign in. Please try again.' });
   });
   for (const route of authenticatedRoutes) {
     it(route.method + ' ' + route.pattern + ' requires a token', async () => {
@@ -152,7 +172,7 @@ async function createDatabase() {
   await connection.query('CREATE DATABASE ??', [name]);
   database = name;
   db = mysql.createPool({ ...config, database, connectionLimit: 4 });
-  for (const file of ['schema.sql', 'shared_schema.sql', 'seller_schema.sql']) {
+  for (const file of ['schema.sql', 'shared_schema.sql', 'stripe_schema.sql', 'seller_schema.sql']) {
     const sql = readFileSync(path.resolve(__dirname, '../database', file), 'utf8');
     for (const statement of sql.replace(/^\s*--.*$/gm, '').split(';')) {
       if (statement.trim()) await db.query(statement.trim());
@@ -178,12 +198,20 @@ async function row(sql, values = []) {
   const [rows] = await db.execute(sql, values);
   return rows[0];
 }
+async function verifyRegistrationEmail(email) {
+  const code = '123456';
+  await db.execute('INSERT INTO email_otps (email, code_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))',
+    [email, await bcrypt.hash(code, 4)]);
+  const result = await status('POST', '/api/auth/verify-otp', 200, { body: { email, code } });
+  return result.emailVerificationToken;
+}
+
 async function fixture(role, registered = false) {
-  const email = role + '-' + (++sequence) + '@test.invalid';
+  const email = role + '-' + (++sequence) + '@example.com';
   const { password } = credentials;
   if (registered) {
     await status('POST', '/api/auth/register', 201, {
-      body: { ...validRegistration, role, email, vehicleType: 'Small Lorry', vehiclePlate: 'TEST-2345' },
+      body: { ...validRegistration, role, email, emailVerificationToken: await verifyRegistrationEmail(email), vehicleType: 'Small Lorry', vehiclePlate: 'TEST-2345' },
     });
   } else {
     await db.execute(
@@ -207,17 +235,29 @@ async function newProduct(farmer, photo) {
   return (await row('SELECT id FROM selling_ads WHERE farmer_id = ? ORDER BY id DESC LIMIT 1', [farmer.id])).id;
 }
 
+async function paidCheckout(seller, input) {
+  const checkoutId = randomUUID();
+  const api = actor(seller, 'stripe');
+  const path = input.jobId ? '/transport-payment' : '/product-payment';
+  const { data } = await api('POST', path, 200, { ...input, checkoutId });
+  const intent = intents.get(data.clientSecret);
+  Object.assign(intent, { status: 'succeeded', amount_received: intent.amount });
+  return (await api('GET', '/payment-status/' + checkoutId)).data;
+}
+
 async function newOrder(seller, productId, deliveryMethod = 'TRANSPORTATION') {
-  const { data } = await actor(seller, 'seller')('POST', '/orders', 200, {
+  const { orderId } = await paidCheckout(seller, {
     source: { kind: 'product', productId, quantityKg: 5 }, deliveryMethod,
     transport: { deliveryLocation: 'Colombo', requiredDate: '2099-01-01' },
   });
-  return data.state.orders.find(order => order.id === data.orderId);
+  const { data } = await actor(seller, 'seller')('GET', '/state');
+  return data.state.orders.find(order => order.id === orderId);
 }
 describe('Integration against an isolated SQL database', { skip: integration }, () => {
   let farmer, seller, transporter, otherTransporter, admin;
   before(async () => {
     await createDatabase();
+    await require('../src/utils/authHelpers').ensureAuthSchema();
     await start();
     farmer = await fixture('farmer', true);
     seller = await fixture('seller', true);
@@ -229,9 +269,9 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     try { await stop(); } finally { await removeDatabase(); }
   });
 
-  it('starts with all 23 schema tables and passes the database-backed health route', async () => {
-    const [[result]] = await db.query('SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE()');
-    assert.equal(Number(result.total), 23);
+  it('starts without registration document storage and passes the database-backed health route', async () => {
+    const [[result]] = await db.query('SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = \'identity_documents\'');
+    assert.equal(Number(result.total), 0);
     await status('GET', '/api/admin/health', 200);
     await status('GET', '/api/health', 200);
     await status('GET', '/health', 200);
@@ -242,13 +282,12 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
       const user = await row('SELECT password_hash, verified FROM users WHERE id=?', [account.id]);
       assert(user.password_hash !== credentials.password, 'Password must never be stored in plaintext');
       assert(await bcrypt.compare(credentials.password, user.password_hash));
-      assert.equal(user.verified, 0);
-      assert.equal((await row('SELECT status FROM identity_documents WHERE user_id=?', [account.id])).status, 'pending');
+      assert.equal(user.verified, 1);
     }
     const profile = await row('SELECT vehicle_plate FROM transporter_profiles WHERE user_id=?', [transporter.id]);
     assert.equal(profile.vehicle_plate.startsWith('v1:'), true);
     assert.equal(profile.vehicle_plate.includes('TEST-2345'), false);
-    await status('POST', '/api/auth/register', 409, { body: { ...validRegistration, email: farmer.email } });
+    await status('POST', '/api/auth/register', 409, { body: { ...validRegistration, email: farmer.email, emailVerificationToken: await verifyRegistrationEmail(farmer.email) } });
     await status('POST', '/api/auth/login', 401, { body: { email: seller.email, password: 'incorrect' } });
     await status('POST', '/api/farmer/login', 200, { body: { email: farmer.email, password: credentials.password } });
   });
@@ -332,7 +371,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const driver = actor(transporter, 'transporter');
     const driver2 = actor(otherTransporter, 'transporter');
     const product = await newProduct(farmer);
-    await buyer('POST', '/orders', 400, {});
+    await buyer('POST', '/orders', 404, {});
     const order = await newOrder(seller, product);
     const job = '/jobs/' + order.transportJobId;
     const approve = '/transport-jobs/' + order.transportJobId + '/offers/';
@@ -351,7 +390,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await driver2('DELETE', '/offers/' + withdrawn);
     await driver('GET', '/offers');
     await driver('GET', '/offers/latest');
-    await buyer('POST', approve + offerId + '/approve', 200, {});
+    await paidCheckout(seller, { jobId: order.transportJobId, offerId });
     await driver('GET', '/jobs/active');
     await driver2('POST', job + '/pickup', 404, {});
     await driver('PATCH', job + '/delivery', 409, { receiverName: 'Test receiver' });
@@ -384,7 +423,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
       const order = await newOrder(seller, productId);
       const job = '/jobs/' + order.transportJobId;
       const { data: { offerId } } = await driver('POST', job + '/offers', 201, { quotePrice: 120 });
-      await buyer('POST', '/transport-jobs/' + order.transportJobId + '/offers/' + offerId + '/approve', 200, {});
+      await paidCheckout(seller, { jobId: order.transportJobId, offerId });
       return job;
     }
     const job = await assignJob();
@@ -424,19 +463,19 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await driver('PATCH', '/vehicle-license/documents', 200, { target: 'licenseBack', uri: 'https://example.invalid/back.png' });
   });
 
-  it('exercises admin lists, user and admin creation, moderation, approval, payment and suspension', async () => {
+  it('exercises admin lists, user and admin creation, moderation, payment and suspension', async () => {
     const supervisor = await fixture('admin');
     await db.execute("INSERT INTO admin_accounts (user_id, admin_role, is_super_admin) VALUES (?, 'Supervisor', 1)", [supervisor.id]);
     // Issue a fresh JWT after establishing the administrative fixture.
     const { token } = await status('POST', '/api/admin/login', 200, { body: { email: supervisor.email, password: credentials.password } });
     const call = actor({ token }, 'admin');
-    for (const route of ['/me', '/admins', '/users', '/approvals', '/ads', '/operations', '/payments', '/dashboard/stats', '/dashboard/charts']) {
+    for (const route of ['/me', '/admins', '/users', '/ads', '/operations', '/payments', '/dashboard/stats', '/dashboard/charts']) {
       await call('GET', route);
     }
     await call('POST', '/create-admin', 400, {});
-    await call('POST', '/create-admin', 201, { email: 'created-admin@test.invalid', name: 'Created admin', password: credentials.password });
+    await call('POST', '/create-admin', 201, { email: 'created-admin@example.com', name: 'Created admin', password: credentials.password });
     await call('POST', '/users', 400, {});
-    const created = { email: 'created-farmer@test.invalid', name: 'Created farmer', role: 'farmer' };
+    const created = { email: 'created-farmer@example.com', name: 'Created farmer', role: 'farmer' };
     for (const password of [undefined, 'short', '        ', 'x'.repeat(73)]) {
       await call('POST', '/users', 400, { ...created, password });
     }
@@ -444,10 +483,6 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await call('POST', '/users', 400, { ...created, ...login, role: 'admin' });
     await call('POST', '/users', 201, { ...created, ...login });
     await status('POST', '/api/auth/login', 200, { body: login });
-    const doc = await row('SELECT id FROM identity_documents WHERE user_id=?', [farmer.id]);
-    await call('PATCH', '/approvals/' + doc.id + '/status', 400, { status: 'bad' });
-    await call('PATCH', '/approvals/' + doc.id + '/status', 200, { status: 'approved' });
-    assert.equal((await row('SELECT verified FROM users WHERE id=?', [farmer.id])).verified, 1);
     await call('DELETE', '/ads/999999', 404);
     await call('DELETE', '/ads/' + await newProduct(farmer), 200);
     const order = await newOrder(seller, await newProduct(farmer), 'SELF_PICKUP');
@@ -458,6 +493,94 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await call('PATCH', '/users/' + suspended.id + '/status', 200, { status: 'suspended' });
     await actor(suspended, 'farmer')('GET', '/dashboard', 403);
     await status('POST', '/api/auth/login', 403, { body: { email: suspended.email, password: credentials.password } });
+  });
+
+  it('accepts fulfillment only after verified payment and refunds a stale product quote', async () => {
+    const buyer = actor(seller, 'seller');
+    const api = actor(seller, 'stripe');
+    const { data: { requirementId } } = await buyer('POST', '/requirements', 200, requirementForm);
+    await actor(farmer, 'farmer')('POST', '/requirements/' + requirementId + '/fulfill', 201,
+      { offeredQuantityKg: 5, offeredPricePerKg: 100 });
+    const offer = await row('SELECT id FROM fulfillment_requests WHERE requirement_id=?', [requirementId]);
+    const checkoutId = randomUUID();
+    const request = { checkoutId, source: { kind: 'fulfillment', requestId: offer.id }, deliveryMethod: 'SELF_PICKUP' };
+    const { data } = await api('POST', '/product-payment', 200, request);
+    assert.equal((await api('POST', '/product-payment', 200, request)).data.clientSecret, data.clientSecret);
+    assert.equal((await row('SELECT status FROM fulfillment_requests WHERE id=?', [offer.id])).status, 'PENDING');
+    const intent = intents.get(data.clientSecret);
+    Object.assign(intent, { status: 'succeeded', amount_received: 1 });
+    await api('GET', '/payment-status/' + checkoutId, 409);
+    intent.amount_received = intent.amount;
+    await api('GET', '/payment-status/' + checkoutId);
+    assert.equal((await row('SELECT status FROM fulfillment_requests WHERE id=?', [offer.id])).status, 'ACCEPTED');
+
+    const productId = await newProduct(farmer);
+    const stale = (await api('POST', '/product-payment', 200, {
+      checkoutId: randomUUID(), source: { kind: 'product', productId, quantityKg: 2.25 }, deliveryMethod: 'SELF_PICKUP',
+    })).data;
+    const staleIntent = intents.get(stale.clientSecret);
+    assert.equal(staleIntent.amount, 27000);
+    await db.execute('UPDATE selling_ads SET price_per_kg=150 WHERE id=?', [productId]);
+    Object.assign(staleIntent, { status: 'succeeded', amount_received: staleIntent.amount });
+    assert.equal((await api('GET', '/payment-status/' + stale.checkoutId)).data.status, 'refunded');
+    assert.equal(Number((await row('SELECT quantity_available FROM selling_ads WHERE id=?', [productId])).quantity_available), 25);
+  });
+
+  it('runs a Stripe sandbox card payment and refund', { skip: process.env.GREEN_HIVE_STRIPE_SMOKE !== '1' }, async t => {
+    const key = require('dotenv').parse(readFileSync(path.resolve(__dirname, '../.env'))).STRIPE_SECRET_KEY;
+    if (!key?.startsWith('sk_test_')) throw new Error('Sandbox secret required');
+    const real = new (require('stripe'))(key);
+    t.mock.method(stripe.paymentIntents, 'create', real.paymentIntents.create.bind(real.paymentIntents));
+    t.mock.method(stripe.paymentIntents, 'retrieve', real.paymentIntents.retrieve.bind(real.paymentIntents));
+    t.mock.method(stripe.refunds, 'create', real.refunds.create.bind(real.refunds));
+    const api = actor(seller, 'stripe');
+    const checkoutId = randomUUID();
+    const productId = await newProduct(farmer);
+    await api('POST', '/product-payment', 200, {
+      checkoutId, source: { kind: 'product', productId, quantityKg: 5 }, deliveryMethod: 'SELF_PICKUP',
+    });
+    const { intent_id } = await row('SELECT intent_id FROM stripe_checkouts WHERE id=?', [checkoutId]);
+    const confirmed = await real.paymentIntents.confirm(intent_id, { payment_method: 'pm_card_visa' });
+    assert.equal(confirmed.status, 'succeeded');
+    assert.equal(confirmed.livemode, false);
+    try {
+      const result = await api('GET', '/payment-status/' + checkoutId);
+      assert.equal(result.data.status, 'paid');
+      assert.equal(Number((await row('SELECT amount FROM payments WHERE order_id=?', [result.data.orderId])).amount), 600);
+    } finally {
+      const refund = await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {});
+      assert.equal(refund.data.status, 'refunded');
+    }
+  });
+
+  it('checks server prices, ownership, cancellation, duplicate delivery and full refunds', async () => {
+    const api = actor(seller, 'stripe');
+    const productId = await newProduct(farmer);
+    const input = { source: { kind: 'product', productId, quantityKg: 2 }, deliveryMethod: 'SELF_PICKUP', amount: 1 };
+    const cancelled = randomUUID();
+    await api('POST', '/product-payment', 200, { ...input, checkoutId: cancelled });
+    await api('POST', '/recover', 200, {});
+    await api('POST', '/cancel/' + cancelled, 200, {});
+    assert.equal(Number((await row('SELECT quantity_available FROM selling_ads WHERE id=?', [productId])).quantity_available), 25);
+    const checkoutId = randomUUID();
+    const { data } = await api('POST', '/product-payment', 200, { ...input, checkoutId });
+    const intent = intents.get(data.clientSecret);
+    assert.equal(intent.amount, 24000);
+    await actor(await fixture('seller'), 'stripe')('GET', '/payment-status/' + checkoutId, 404);
+    Object.assign(intent, { status: 'succeeded', amount_received: intent.amount });
+    const payload = JSON.stringify({ type: 'payment_intent.succeeded', data: { object: intent } });
+    const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
+    const webhook = sig => fetch('http://127.0.0.1:' + server.address().port + '/api/stripe/webhook', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': sig }, body: payload,
+    });
+    assert.equal((await webhook('invalid')).status, 400);
+    assert.equal((await webhook(signature)).status, 200);
+    assert.equal((await webhook(signature)).status, 200);
+    const result = await api('GET', '/payment-status/' + checkoutId);
+    assert.equal(result.data.status, 'paid');
+    assert.equal(Number((await row('SELECT quantity_available FROM selling_ads WHERE id=?', [productId])).quantity_available), 23);
+    await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {});
+    assert.equal((await row('SELECT status FROM payments WHERE order_id=?', [result.data.orderId])).status, 'Refunded');
   });
 
   it('records a successful HTTP response on every mounted method and path', () => {
@@ -478,8 +601,12 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const otherSeller = await fixture('seller');
     const body = { source: { kind: 'product', productId, quantityKg: 5 }, deliveryMethod: 'SELF_PICKUP' };
     const responses = await Promise.all([seller, otherSeller].map(account =>
-      request('POST', '/api/seller/orders', { token: account.token, body })));
+      request('POST', '/api/stripe/product-payment', { token: account.token, body: { ...body, checkoutId: randomUUID() } })));
     assert.deepEqual(responses.map(result => result.status).sort(), [200, 409]);
+    const winner = responses.find(result => result.status === 200).data.data;
+    const intent = intents.get(winner.clientSecret);
+    Object.assign(intent, { status: 'succeeded', amount_received: intent.amount });
+    await actor([seller, otherSeller][responses.findIndex(result => result.status === 200)], 'stripe')('GET', '/payment-status/' + winner.checkoutId);
     const product = await row('SELECT status, quantity_available FROM selling_ads WHERE id=?', [productId]);
     assert.equal(product.status, 'sold_out');
     assert.equal(Number(product.quantity_available), 0);
@@ -515,18 +642,8 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const moderator = await fixture('admin');
     await db.execute("INSERT INTO admin_accounts (user_id, admin_role, is_super_admin) VALUES (?, 'Moderator', 0)", [moderator.id]);
     await actor(moderator, 'admin')('POST', '/create-admin', 403, {
-      email: 'moderator-attempt@test.invalid', name: 'Test admin', password: credentials.password,
+      email: 'moderator-attempt@example.com', name: 'Test admin', password: credentials.password,
     });
-  });
-
-  it('preserves an account suspension when an identity document is approved', async () => {
-    const reviewer = await fixture('admin');
-    const applicant = await fixture('farmer', true);
-    await db.execute("UPDATE users SET status='suspended' WHERE id=?", [applicant.id]);
-    const doc = await row('SELECT id FROM identity_documents WHERE user_id=?', [applicant.id]);
-    await actor(reviewer, 'admin')('PATCH', '/approvals/' + doc.id + '/status', 200, { status: 'approved' });
-    const user = await row('SELECT status FROM users WHERE id=?', [applicant.id]);
-    assert.equal(user.status, 'suspended');
   });
 
   it('does not mark the product payment complete when an admin releases only the transport fee', async () => {
@@ -534,7 +651,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const order = await newOrder(seller, await newProduct(farmer));
     const job = order.transportJobId;
     const { data: { offerId } } = await actor(transporter, 'transporter')('POST', '/jobs/' + job + '/offers', 201, { quotePrice: 125 });
-    await actor(seller, 'seller')('POST', '/transport-jobs/' + job + '/offers/' + offerId + '/approve', 200, {});
+    await paidCheckout(seller, { jobId: job, offerId });
     const fee = await row("SELECT id FROM payments WHERE order_id=? AND payment_type='transport_fee'", [order.id]);
     await actor(paymentAdmin, 'admin')('PATCH', '/payments/' + fee.id + '/release', 200, {});
     const productPayment = await row("SELECT status FROM payments WHERE order_id=? AND payment_type='product_purchase'", [order.id]);

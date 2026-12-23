@@ -79,67 +79,7 @@ export const getAllUsers = async (req: Request, res: Response): Promise<void> =>
   }
 };
 
-// Approvals
-
-export const getApprovals = async (req: Request, res:Response):Promise<void> =>{
-  try{
-    const {status} = req.query;
-
-    let query = `
-      SELECT 
-        d.id,
-        d.user_id,
-        u.name AS user_name,
-        u.email AS user_email,
-        u.phone AS user_phone,
-        u.role AS user_role,
-        u.location AS user_location,
-        d.doc_type,
-        d.id_number,
-        d.document_image_url,
-        d.document_back_image_url,
-        d.status,
-        d.rejection_reason,
-        d.submitted_at,
-        d.reviewed_at
-      FROM identity_documents d
-      JOIN users u ON d.user_id = u.id
-      WHERE 1 = 1
-    `;
-
-    const params: string[] = [];
-    if (status && status !== 'all'){
-      query += 'AND d.status = ?';
-      params.push(String(status));
-    }
-
-    query += ` ORDER BY d.submitted_at DESC`;
-    const [rows] = await pool.query<RowDataPacket[]>(query, params);
-
-    res.status(200).json({
-       success: true,
-      count: rows.length,
-      approvals: rows,
-    })
-  }
-  catch(error){
-    if ((error as { code?: string }).code === 'ER_NO_SUCH_TABLE') {
-      res.status(200).json({
-        success: true,
-        count: 0,
-        approvals: [],
-      });
-      return;
-    }
-    console.error('Error fetching approvals:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to retrieve approvals',
-      error: (error as Error).message,
-    });
-  }
-}
-  // Ads Management
+// Ads Management
 
 export const getAds = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -306,6 +246,11 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       JOIN users payee ON p.payee_id = payee.id
       ORDER BY p.held_at DESC
     `);
+    const [checkouts] = await pool.query<RowDataPacket[]>(`
+      SELECT id, intent_id, payment_id, order_id, resource_key, amount_minor, failure_reason,
+        IF(status='pending' AND expires_at<=NOW(),'expired',status) AS status, created_at
+      FROM stripe_checkouts ORDER BY created_at DESC LIMIT 100
+    `);
     // Categorize payments into held vs completed
     const holdingPayments = payments.filter((p) => p.status === 'Held in Escrow');
     const completedPayments = payments.filter((p) => p.status === 'Released');
@@ -319,6 +264,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         totalCompletedAmount: `Rs. ${totalCompletedAmount.toLocaleString()}`,
         totalTransactionsCount: payments.length,
       },
+      checkouts,
       holdingPayments,
       completedPayments,
     });
@@ -628,85 +574,6 @@ export const getAdminProfile = async (req: AuthRequest, res: Response): Promise<
       error: (error as Error).message,
     });
   }
-};/**
- * 9. Verify Identity Document (Approve or Reject)
- * PATCH /api/admin/approvals/:id/status
- */
-export const updateApprovalStatus = async (req: Request, res: Response): Promise<void> => {
-  const connection = await pool.getConnection();
-  try {
-    const { id } = req.params;
-    const { status, rejection_reason } = req.body;
-
-    if (!['approved', 'rejected'].includes(status)) {
-      res.status(400).json({
-        success: false,
-        message: 'Status must be either "approved" or "rejected"',
-      });
-      return;
-    }
-
-    await connection.beginTransaction();
-
-    const [docs] = await connection.query<RowDataPacket[]>(
-      `SELECT id, user_id FROM identity_documents WHERE id = ?`,
-      [id]
-    );
-
-    if (docs.length === 0) {
-      await connection.rollback();
-      res.status(404).json({ success: false, message: 'Identity document not found' });
-      return;
-    }
-
-    const userId = docs[0].user_id;
-
-    await connection.query(
-      `UPDATE identity_documents 
-       SET status = ?, rejection_reason = ?, reviewed_at = CURRENT_TIMESTAMP 
-       WHERE id = ?`,
-      [status, status === 'rejected' ? (rejection_reason || 'Document does not meet requirements') : null, id]
-    );
-
-    if (status === 'approved') {
-      await connection.query(
-        `UPDATE users SET verified = TRUE, status = 'active' WHERE id = ?`,
-        [userId]
-      );
-    } else {
-      await connection.query(
-        `UPDATE users SET verified = FALSE WHERE id = ?`,
-        [userId]
-      );
-    }
-
-    await connection.commit();
-
-    res.status(200).json({
-      success: true,
-      message: `Document has been ${status} successfully.`,
-      documentId: id,
-      userId,
-      newStatus: status,
-    });
-  } catch (error) {
-    await connection.rollback();
-    if ((error as { code?: string }).code === 'ER_NO_SUCH_TABLE') {
-      res.status(404).json({
-        success: false,
-        message: 'Identity document verification is not enabled.',
-      });
-      return;
-    }
-    console.error('Error updating approval status:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to update approval status',
-      error: (error as Error).message,
-    });
-  } finally {
-    connection.release();
-  }
 };
 
 /**
@@ -760,7 +627,7 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
     await connection.beginTransaction();
 
     const [payments] = await connection.query<RowDataPacket[]>(
-      `SELECT id, order_id, amount, status FROM payments WHERE id = ?`,
+      `SELECT id, order_id, amount, status, payment_type FROM payments WHERE id = ? FOR UPDATE`,
       [id]
     );
 
@@ -770,9 +637,9 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (payments[0].status === 'Released') {
+    if (payments[0].status !== 'Held in Escrow') {
       await connection.rollback();
-      res.status(400).json({ success: false, message: 'This payment has already been released' });
+      res.status(400).json({ success: false, message: 'Only held payments can be released' });
       return;
     }
 
@@ -781,7 +648,7 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
       [id]
     );
 
-    await connection.query(
+    if (payments[0].payment_type === 'product_purchase') await connection.query(
       `UPDATE orders SET payment_status = 'Completed' WHERE id = ?`,
       [payments[0].order_id]
     );

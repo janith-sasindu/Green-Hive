@@ -11,6 +11,8 @@
  * to an in-memory database driver when offline so tests always verify real
  * Express routes, controllers, bcrypt, JWT, and encryption logic.
  */
+import bcrypt from 'bcryptjs';
+import { ensureAuthSchema } from '../utils/authHelpers';
 import express from 'express';
 import dotenv from 'dotenv';
 import accountRoutes from '../routes/account.routes';
@@ -47,8 +49,26 @@ function createInMemoryDbMock() {
     passwordResets: [],
   };
 
+  const otps: Array<{ id: number; email: string; code_hash: string; verified: boolean }> = [];
   async function runSql(sql: string, params: any[] = []): Promise<[any, any]> {
     const normalized = sql.replace(/\s+/g, ' ').trim();
+
+    if (normalized.startsWith('CREATE TABLE IF NOT EXISTS email_otps')) return [[], []];
+    if (normalized.startsWith('INSERT INTO email_otps')) {
+      const id = otps.length + 1;
+      otps.push({ id, email: params[0], code_hash: params[1], verified: false });
+      return [{ insertId: id }, []];
+    }
+    if (normalized.startsWith('SELECT id, code_hash, attempts FROM email_otps')) {
+      return [otps.filter(row => row.email === params[0] && !row.verified), []];
+    }
+    if (normalized.startsWith('UPDATE email_otps SET verified')) {
+      otps[params[0] - 1].verified = true;
+      return [{ affectedRows: 1 }, []];
+    }
+    if (normalized.startsWith('SELECT id FROM email_otps')) {
+      return [otps.filter(row => row.id === params[0] && row.email === params[1] && row.verified), []];
+    }
 
     if (normalized.startsWith('SELECT COLUMN_NAME FROM information_schema.COLUMNS')) {
       return [
@@ -68,7 +88,6 @@ function createInMemoryDbMock() {
 
     if (
       normalized.startsWith('ALTER TABLE users') ||
-      normalized.startsWith('DROP TABLE IF EXISTS identity_documents') ||
       normalized.startsWith('CREATE TABLE IF NOT EXISTS password_resets')
     ) {
       return [{ affectedRows: 0 }, []];
@@ -243,6 +262,7 @@ async function main() {
   let usingMockDb = false;
   let mockState: MockState | null = null;
   const createdEmails: string[] = [];
+  const otpIds: number[] = [];
 
   // Check if live database is reachable; otherwise install in-memory driver
   try {
@@ -362,7 +382,19 @@ async function main() {
     );
 
     // 3. Register Farmer, Retail Seller, and Transporter without ID/license upload
+    await ensureAuthSchema();
+    async function verifyEmail(email: string) {
+      const code = '123456';
+      const [otp] = await pool.execute<import('mysql2').ResultSetHeader>('INSERT INTO email_otps (email, code_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))',
+        [email, await bcrypt.hash(code, 4)]);
+      otpIds.push(otp.insertId);
+      const result = await call(baseUrl, 'POST', '/verify-otp', { email, code });
+      check('POST /verify-otp issues registration token', result.status === 200 && !!result.json.emailVerificationToken);
+      return result.json.emailVerificationToken;
+    }
+    const farmerToken = await verifyEmail(farmerEmail);
     const regFarmer = await call(baseUrl, 'POST', '/register', {
+      emailVerificationToken: farmerToken,
       fullName: 'Kamal Farmer',
       email: farmerEmail,
       phone: '0771112233',
@@ -382,6 +414,7 @@ async function main() {
     );
 
     const regSeller = await call(baseUrl, 'POST', '/register', {
+      emailVerificationToken: await verifyEmail(sellerEmail),
       fullName: 'Amara Seller',
       email: sellerEmail,
       phone: '0774445566',
@@ -396,6 +429,7 @@ async function main() {
     );
 
     const regTransporter = await call(baseUrl, 'POST', '/register', {
+      emailVerificationToken: await verifyEmail(transporterEmail),
       fullName: 'Nimal Transporter',
       email: transporterEmail,
       phone: '0777778899',
@@ -419,6 +453,7 @@ async function main() {
 
     // 4. Reject duplicate email
     const dupRes = await call(baseUrl, 'POST', '/register', {
+      emailVerificationToken: farmerToken,
       fullName: 'Dup Farmer',
       email: farmerEmail,
       phone: '0771112233',
@@ -580,6 +615,9 @@ async function main() {
     googleTokenVerifier.verify = originalVerify;
     server.close();
     if (!usingMockDb) {
+      for (const id of otpIds) {
+        await pool.execute('DELETE FROM email_otps WHERE id = ?', [id]);
+      }
       for (const email of createdEmails) {
         await pool.execute('DELETE FROM users WHERE email = ?', [email]).catch(() => {});
       }

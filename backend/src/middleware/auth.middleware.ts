@@ -1,3 +1,5 @@
+import { pool } from '../config/db';
+import { RowDataPacket } from 'mysql2';
 import { Request, Response, NextFunction } from "express";
 import  jwt  from "jsonwebtoken";
 
@@ -10,11 +12,11 @@ export interface AuthRequest extends Request {
     };
 }
 
-export const verifyAdmin = (
+export const verifyAdmin = async (
     req: AuthRequest,
   res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   try {
     const authHeader = req.headers.authorization;
     // Check if Authorization header exists and follows "Bearer <token>" format
@@ -43,14 +45,25 @@ export const verifyAdmin = (
       });
       return;
     }
+    // Suspensions must take effect before an existing token can release or refund a payment.
+    const result = await pool.execute<RowDataPacket[]>(
+      "SELECT id FROM users WHERE id=? AND role='admin' AND status='active'", [decoded.id]
+    ).catch(() => null);
+    if (!result) {
+      res.status(503).json({ success: false, message: 'Unable to check admin access.' });
+      return;
+    }
+    if (!result[0].length) {
+      res.status(403).json({ success: false, message: 'Active admin account required.' });
+      return;
+    }
     // Attach decoded admin info to request
     req.user = decoded;
     next();
-  } catch (error) {
+  } catch {
     res.status(401).json({
       success: false,
       message: 'Invalid or expired token',
-      error: (error as Error).message,
     });
   }
 };
