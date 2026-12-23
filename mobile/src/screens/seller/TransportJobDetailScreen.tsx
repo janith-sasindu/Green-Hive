@@ -196,7 +196,7 @@ export const TransportJobDetailScreen = () => {
         {isOpen && (
           <Text className={`mb-3 text-sm leading-5 ${ink.muted}`}>
             {pendingOffers.length > 0
-              ? 'Compare the submitted costs and approve the transporter that suits you. The fee settles directly upon delivery confirmation.'
+              ? 'Compare the submitted costs and approve the transporter that suits you. Transport payments use the Stripe sandbox.'
               : 'Transporters can see this job. You will be notified when they submit their costs.'}
           </Text>
         )}
@@ -231,10 +231,10 @@ export const TransportJobDetailScreen = () => {
           offerToApprove
             ? `${offerToApprove.transporter.name} will deliver this order for ${formatLkr(
                 offerToApprove.proposedCost,
-              )}. The fee will be marked settled after you confirm delivery. Other offers will be declined.`
+              )}. Use a Stripe test card. Other offers will be declined after payment succeeds.`
             : ''
         }
-        confirmLabel="Approve Transporter"
+        confirmLabel="Pay and approve"
         onConfirm={handleApprove}
         onCancel={() => setOfferToApprove(null)}
       />
