@@ -92,6 +92,7 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   }
   if (status === 404) return 'This feature is unavailable on the current server version.';
   if (status === 413) return 'The upload exceeds the server size limit.';
+  if (status === 429) return 'Too many requests to the server right now. Please wait 30–60 seconds and try again.';
   if (status && status >= 500) return 'The server could not complete the request. Try again shortly.';
   if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return 'The request timed out. Please try again.';
   if (!error.response) return 'Unable to reach Green Hive. Check your connection and try again.';

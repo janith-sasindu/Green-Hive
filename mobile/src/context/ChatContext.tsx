@@ -146,8 +146,9 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnection: true,
-      reconnectionAttempts: Infinity,
-      reconnectionDelay: 1500,
+      reconnectionAttempts: 6,
+      reconnectionDelay: 3000,
+      reconnectionDelayMax: 30000,
     });
 
     socketRef.current = socket;
@@ -164,8 +165,18 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       setIsSocketConnected(false);
     });
 
-    socket.on('connect_error', () => {
+    socket.on('connect_error', (err) => {
       setIsSocketConnected(false);
+      // Stop hammering the server if auth failed or the deployed backend doesn't support chat yet / rate-limits.
+      const msg = (err?.message || '').toLowerCase();
+      if (
+        msg.includes('unauthorized') ||
+        msg.includes('forbidden') ||
+        msg.includes('404') ||
+        msg.includes('429')
+      ) {
+        socket.disconnect();
+      }
     });
 
     socket.on(
