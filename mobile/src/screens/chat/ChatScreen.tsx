@@ -386,7 +386,7 @@ export const ChatScreen = () => {
 
           {params.contextLabel ? (
             <View className="ml-2 max-w-[130px] rounded-full bg-emerald-50 px-2.5 py-1 border border-emerald-200">
-              <Text className="text-[10px] font-semibold text-emerald-800" numberOfLines={1}>
+              <Text className="text-[11px] font-semibold text-emerald-800" numberOfLines={1}>
                 {params.contextLabel}
               </Text>
             </View>
@@ -506,7 +506,7 @@ export const ChatScreen = () => {
 
                       <View className="mt-1 flex-row items-center justify-end gap-1">
                         <Text
-                          className={`text-[10px] ${
+                          className={`text-[11px] ${
                             isMine ? 'text-white/75' : 'text-gray-400'
                           }`}
                         >
@@ -515,7 +515,7 @@ export const ChatScreen = () => {
 
                         {isMine && (
                           <Text
-                            className={`text-[10px] font-semibold ${
+                            className={`text-[11px] font-semibold ${
                               isFailed
                                 ? 'text-amber-200'
                                 : msg.isRead

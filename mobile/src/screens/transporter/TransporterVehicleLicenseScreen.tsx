@@ -487,7 +487,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                 </View>
               </View>
               <View className="px-2.5 py-1 rounded-full bg-[#16A34A] items-center justify-center">
-                <Text className="text-[10.5px] font-bold text-white uppercase tracking-wider">
+                <Text className="text-[11px] font-bold text-white uppercase tracking-wider">
                   {VEHICLE_LICENSE_BANNER.activeBadge}
                 </Text>
               </View>
@@ -591,7 +591,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
 
                 <View className="flex-row items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-700">
                   <View className="flex-1 pr-2">
-                    <Text className="text-[10px] sm:text-[10.5px] uppercase font-bold text-[#64748B] dark:text-slate-400 tracking-wider">
+                    <Text className="text-[11px] uppercase font-bold text-[#64748B] dark:text-slate-400 tracking-wider">
                       {VEHICLE_LICENSE_LICENSE_SECTION.cardTitle}
                     </Text>
                     <Text className="text-base sm:text-lg font-black text-gray-900 dark:text-white mt-0.5">
@@ -624,7 +624,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
 
                   {/* Driver Text Info */}
                   <View className="flex-1">
-                    <Text className="text-[10.5px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
+                    <Text className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
                       {VEHICLE_LICENSE_LICENSE_SECTION.labelDriverName}
                     </Text>
                     <Text className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mb-2">
@@ -633,7 +633,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
 
                     <View className="flex-row items-center">
                       <View className="flex-1">
-                        <Text className="text-[10px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
+                        <Text className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
                           {VEHICLE_LICENSE_LICENSE_SECTION.labelLicenseNo}
                         </Text>
                         <Text className="text-xs sm:text-sm font-extrabold text-[#FF8C00]">
@@ -641,7 +641,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                         </Text>
                       </View>
                       <View className="flex-1">
-                        <Text className="text-[10px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
+                        <Text className="text-[11px] text-[#64748B] dark:text-slate-400 font-semibold uppercase">
                           {VEHICLE_LICENSE_LICENSE_SECTION.labelNic}
                         </Text>
                         <Text className="text-xs font-bold text-gray-800 dark:text-slate-200">
@@ -655,7 +655,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                 {/* Key Dates & Blood Group */}
                 <View className="grid grid-cols-3 flex-row items-center justify-between mt-3.5 pt-3 border-t border-gray-100 dark:border-slate-700">
                   <View>
-                    <Text className="text-[10px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
+                    <Text className="text-[11px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
                       {VEHICLE_LICENSE_LICENSE_SECTION.labelIssueDate}
                     </Text>
                     <Text className="text-xs font-bold text-gray-800 dark:text-slate-200 mt-0.5">
@@ -663,7 +663,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                     </Text>
                   </View>
                   <View>
-                    <Text className="text-[10px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
+                    <Text className="text-[11px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
                       {VEHICLE_LICENSE_LICENSE_SECTION.labelExpiry}
                     </Text>
                     <Text className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
@@ -671,7 +671,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                     </Text>
                   </View>
                   <View>
-                    <Text className="text-[10px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
+                    <Text className="text-[11px] text-[#64748B] dark:text-slate-400 uppercase font-semibold">
                       {VEHICLE_LICENSE_LICENSE_SECTION.labelBloodGroup}
                     </Text>
                     <Text className="text-xs font-bold text-red-500 mt-0.5">
@@ -682,7 +682,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
 
                 {/* Vehicle Categories Endorsements */}
                 <View className="mt-3.5 pt-3 border-t border-gray-100 dark:border-slate-700">
-                  <Text className="text-[10.5px] text-[#64748B] dark:text-slate-400 uppercase font-semibold mb-2">
+                  <Text className="text-[11px] text-[#64748B] dark:text-slate-400 uppercase font-semibold mb-2">
                     {VEHICLE_LICENSE_LICENSE_SECTION.labelCategories}
                   </Text>
                   <View className="flex-row flex-wrap gap-1.5">
@@ -726,7 +726,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                             resizeMode="cover"
                           />
                           <View className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/60 px-2 py-0.5 rounded flex-row items-center justify-between">
-                            <Text className="text-[9.5px] font-bold text-white">
+                            <Text className="text-[11px] font-bold text-white">
                               {VEHICLE_LICENSE_LICENSE_SECTION.frontCardTitle}
                             </Text>
                             <Ionicons name="expand" size={11} color="#FFFFFF" />
@@ -735,7 +735,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                       ) : (
                         <View className="items-center">
                           <Ionicons name="camera-outline" size={24} color="#94A3B8" />
-                          <Text className="text-[10px] text-gray-500 mt-1">
+                          <Text className="text-[11px] text-gray-500 mt-1">
                             {VEHICLE_LICENSE_LICENSE_SECTION.uploadButton} Front
                           </Text>
                         </View>
@@ -763,7 +763,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                             resizeMode="cover"
                           />
                           <View className="absolute bottom-1.5 left-1.5 right-1.5 bg-black/60 px-2 py-0.5 rounded flex-row items-center justify-between">
-                            <Text className="text-[9.5px] font-bold text-white">
+                            <Text className="text-[11px] font-bold text-white">
                               {VEHICLE_LICENSE_LICENSE_SECTION.backCardTitle}
                             </Text>
                             <Ionicons name="expand" size={11} color="#FFFFFF" />
@@ -772,7 +772,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                       ) : (
                         <View className="items-center">
                           <Ionicons name="camera-outline" size={24} color="#94A3B8" />
-                          <Text className="text-[10px] text-gray-500 mt-1">
+                          <Text className="text-[11px] text-gray-500 mt-1">
                             {VEHICLE_LICENSE_LICENSE_SECTION.uploadButton} Back
                           </Text>
                         </View>
@@ -849,7 +849,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                       </Text>
                     </View>
                     <View className="items-end">
-                      <Text className="text-[10px] text-amber-300 font-bold uppercase">
+                      <Text className="text-[11px] text-amber-300 font-bold uppercase">
                         {VEHICLE_LICENSE_VEHICLE_SECTION.badgeTitle}
                       </Text>
                       <Text className="text-[11px] text-white/80">
@@ -1001,7 +1001,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
                       {VEHICLE_LICENSE_PERMITS_SECTION.revenueLicenseTitle}
                     </Text>
                     <View className="bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                      <Text className="text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                      <Text className="text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
                         {VEHICLE_LICENSE_BANNER.activeBadge}
                       </Text>
                     </View>
@@ -1102,7 +1102,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {VEHICLE_LICENSE_NAV_TABS.home}
@@ -1122,7 +1122,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {VEHICLE_LICENSE_NAV_TABS.jobs}
@@ -1142,7 +1142,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {VEHICLE_LICENSE_NAV_TABS.active}
@@ -1162,7 +1162,7 @@ export const TransporterVehicleLicenseScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#FF8C00]`}
             >
               {VEHICLE_LICENSE_NAV_TABS.profile}

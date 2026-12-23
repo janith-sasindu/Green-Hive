@@ -254,6 +254,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
                                 }`}
                                 numberOfLines={1}
                                 adjustsFontSizeToFit
+                                minimumFontScale={isSmallDevice ? 1 : 0.85}
                             >
                                 CONNECT · TRADE · TRANSPORT · GROW
                             </Text>

@@ -222,7 +222,7 @@ export const FarmerHomeScreen = ({ navigation, route }: FarmerHomeScreenProps) =
                 <Ionicons name="chatbubble-ellipses-outline" size={22} color={isDark ? "#A7D9B0" : "#374151"} />
                 {totalUnreadCount > 0 && (
                   <View className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 rounded-full bg-[#16A34A] px-1 items-center justify-center border border-white">
-                    <Text className="text-[9px] font-bold text-white">
+                    <Text className="text-[11px] font-bold text-white">
                       {totalUnreadCount > 99 ? "99+" : totalUnreadCount}
                     </Text>
                   </View>

@@ -537,7 +537,7 @@ export const TransporterActiveJobScreen: React.FC<
                     </Text>
                   </View>
                   {currentJob.pickupTimestamp && (
-                    <Text className="text-[10.5px] text-[#6B7280] dark:text-slate-400">
+                    <Text className="text-[11px] text-[#6B7280] dark:text-slate-400">
                       {currentJob.pickupTimestamp}
                     </Text>
                   )}
@@ -561,7 +561,7 @@ export const TransporterActiveJobScreen: React.FC<
                     </Text>
                   </View>
                   {currentJob.deliveryTimestamp && (
-                    <Text className="text-[10.5px] text-[#6B7280] dark:text-slate-400">
+                    <Text className="text-[11px] text-[#6B7280] dark:text-slate-400">
                       {currentJob.deliveryTimestamp}
                     </Text>
                   )}
@@ -728,7 +728,7 @@ export const TransporterActiveJobScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {ACTIVE_JOB_NAV_TABS.home}
@@ -748,7 +748,7 @@ export const TransporterActiveJobScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {ACTIVE_JOB_NAV_TABS.jobs}
@@ -768,7 +768,7 @@ export const TransporterActiveJobScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#FF8C00]`}
             >
               {ACTIVE_JOB_NAV_TABS.active}
@@ -790,7 +790,7 @@ export const TransporterActiveJobScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {ACTIVE_JOB_NAV_TABS.profile}
@@ -960,7 +960,7 @@ export const TransporterActiveJobScreen: React.FC<
                       <Text className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
                         {ACTIVE_JOB_MODALS.darkModeTitle}
                       </Text>
-                      <Text className="text-[10.5px] text-gray-500 dark:text-slate-400">
+                      <Text className="text-[11px] text-gray-500 dark:text-slate-400">
                         {isDark ? ACTIVE_JOB_MODALS.darkModeActive : ACTIVE_JOB_MODALS.lightModeActive}
                       </Text>
                     </View>

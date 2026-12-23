@@ -100,6 +100,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
                                     <Text
                                         numberOfLines={1}
                                         adjustsFontSizeToFit
+                                        minimumFontScale={0.85}
                                         className="flex-1 text-[13px] font-bold text-gray-800"
                                     >
                                         Farm Fresh
@@ -113,6 +114,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
                                     <Text
                                         numberOfLines={1}
                                         adjustsFontSizeToFit
+                                        minimumFontScale={0.85}
                                         className="flex-1 text-[13px] font-bold text-gray-800"
                                     >
                                         Transport Network
@@ -129,6 +131,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
                                     <Text
                                         numberOfLines={1}
                                         adjustsFontSizeToFit
+                                        minimumFontScale={0.85}
                                         className="flex-1 text-[13px] font-bold text-gray-800"
                                     >
                                         Secure Payment
@@ -142,6 +145,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
                                     <Text
                                         numberOfLines={1}
                                         adjustsFontSizeToFit
+                                        minimumFontScale={0.85}
                                         className="flex-1 text-[13px] font-bold text-gray-800"
                                     >
                                         Verified Users

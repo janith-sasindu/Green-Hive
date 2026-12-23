@@ -475,7 +475,7 @@ export const TransporterNotificationsScreen = ({
                     {item.timestamp && (
                       <Text
                         className={`font-medium text-gray-400 dark:text-slate-400 mt-1 sm:mt-1.5 ${
-                          isSmallDevice ? "text-[10px]" : "text-[11.5px]"
+                          isSmallDevice ? "text-[11px]" : "text-[11.5px]"
                         }`}
                       >
                         {item.timestamp}
@@ -543,7 +543,7 @@ export const TransporterNotificationsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {NOTIFICATIONS_NAV_TABS.home}
@@ -563,7 +563,7 @@ export const TransporterNotificationsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {NOTIFICATIONS_NAV_TABS.jobs}
@@ -583,7 +583,7 @@ export const TransporterNotificationsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {NOTIFICATIONS_NAV_TABS.active}
@@ -603,7 +603,7 @@ export const TransporterNotificationsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {NOTIFICATIONS_NAV_TABS.profile}
@@ -716,7 +716,7 @@ export const TransporterNotificationsScreen = ({
                       <Text className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
                         {NOTIFICATIONS_PROFILE_MODAL.darkModeTitle}
                       </Text>
-                      <Text className="text-[10.5px] text-gray-500 dark:text-slate-400">
+                      <Text className="text-[11px] text-gray-500 dark:text-slate-400">
                         {isDark ? NOTIFICATIONS_PROFILE_MODAL.darkModeActive : NOTIFICATIONS_PROFILE_MODAL.lightModeActive}
                       </Text>
                     </View>

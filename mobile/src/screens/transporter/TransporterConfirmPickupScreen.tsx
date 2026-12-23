@@ -727,7 +727,7 @@ export const TransporterConfirmPickupScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {CONFIRM_PICKUP_TABS.home}
@@ -747,7 +747,7 @@ export const TransporterConfirmPickupScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {CONFIRM_PICKUP_TABS.jobs}
@@ -767,7 +767,7 @@ export const TransporterConfirmPickupScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#FF8C00]`}
             >
               {CONFIRM_PICKUP_TABS.active}
@@ -789,7 +789,7 @@ export const TransporterConfirmPickupScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {CONFIRM_PICKUP_TABS.profile}

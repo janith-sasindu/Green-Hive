@@ -632,7 +632,7 @@ export const TransporterHelpSupportScreen: React.FC<
                         />
                         <View className="absolute bottom-2 right-2 bg-black/60 px-2 py-1 rounded-md flex-row items-center">
                           <Ionicons name="expand" size={11} color="#FFFFFF" />
-                          <Text className="text-[10.5px] text-white font-medium ml-1">
+                          <Text className="text-[11px] text-white font-medium ml-1">
                             {HELP_SUPPORT_PHOTO.tapToEnlarge}
                           </Text>
                         </View>
@@ -741,7 +741,7 @@ export const TransporterHelpSupportScreen: React.FC<
                             {ticket.id}
                           </Text>
                           <View className="px-2 py-0.5 rounded-md bg-gray-100 dark:bg-slate-700">
-                            <Text className="text-[10.5px] font-semibold text-gray-700 dark:text-slate-300">
+                            <Text className="text-[11px] font-semibold text-gray-700 dark:text-slate-300">
                               {ticket.category}
                             </Text>
                           </View>
@@ -754,7 +754,7 @@ export const TransporterHelpSupportScreen: React.FC<
                           }`}
                         >
                           <Text
-                            className={`text-[10.5px] font-bold ${
+                            className={`text-[11px] font-bold ${
                               ticket.status === "Resolved"
                                 ? "text-emerald-700 dark:text-emerald-300"
                                 : ticket.status === "In Review"
@@ -793,7 +793,7 @@ export const TransporterHelpSupportScreen: React.FC<
                           />
                           <View className="absolute bottom-1 right-1 bg-black/60 px-1.5 py-0.5 rounded flex-row items-center">
                             <Ionicons name="expand" size={10} color="#FFFFFF" />
-                            <Text className="text-[9.5px] text-white ml-0.5">
+                            <Text className="text-[11px] text-white ml-0.5">
                               {HELP_SUPPORT_PREVIEW.proofBadge}
                             </Text>
                           </View>
@@ -815,7 +815,7 @@ export const TransporterHelpSupportScreen: React.FC<
                         </View>
                       )}
 
-                      <Text className="text-[10px] text-gray-400 dark:text-slate-500 mt-2.5">
+                      <Text className="text-[11px] text-gray-400 dark:text-slate-500 mt-2.5">
                         {HELP_SUPPORT_HISTORY.submittedPrefix}
                         {ticket.submittedAt}
                       </Text>
@@ -870,7 +870,7 @@ export const TransporterHelpSupportScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HELP_SUPPORT_NAV_TABS.home}
@@ -890,7 +890,7 @@ export const TransporterHelpSupportScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HELP_SUPPORT_NAV_TABS.jobs}
@@ -910,7 +910,7 @@ export const TransporterHelpSupportScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HELP_SUPPORT_NAV_TABS.active}
@@ -930,7 +930,7 @@ export const TransporterHelpSupportScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#FF8C00]`}
             >
               {HELP_SUPPORT_NAV_TABS.profile}

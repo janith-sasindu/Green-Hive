@@ -307,7 +307,7 @@ export const FarmerProfileScreen = ({
                 <View key={lbl} className="flex-row flex-1 items-center justify-center">
                   {idx > 0 && <View className="h-7 w-[1px] bg-white/25 mr-2" />}
                   <View className="flex-1 items-center">
-                    <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-white text-base text-center">{val}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className="font-black text-white text-base text-center">{val}</Text>
                     <Text className="font-semibold text-white/80 text-[11px] text-center mt-0.5">{lbl}</Text>
                   </View>
                 </View>

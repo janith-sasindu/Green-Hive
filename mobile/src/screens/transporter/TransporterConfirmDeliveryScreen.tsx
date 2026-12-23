@@ -794,7 +794,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                 color={colors.iconMuted}
               />
               <Text
-                className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+                className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                   } font-medium text-[#9CA3AF] dark:text-slate-400`}
               >
                 {CONFIRM_DELIVERY_TABS.home}
@@ -813,7 +813,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                 color={colors.iconMuted}
               />
               <Text
-                className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+                className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                   } font-medium text-[#9CA3AF] dark:text-slate-400`}
               >
                 {CONFIRM_DELIVERY_TABS.jobs}
@@ -832,7 +832,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                 color="#FF8C00"
               />
               <Text
-                className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+                className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                   } font-bold text-[#FF8C00]`}
               >
                 {CONFIRM_DELIVERY_TABS.active}
@@ -853,7 +853,7 @@ export const TransporterConfirmDeliveryScreen: React.FC<
                 color={colors.iconMuted}
               />
               <Text
-                className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+                className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                   } font-medium text-[#9CA3AF] dark:text-slate-400`}
               >
                 {CONFIRM_DELIVERY_TABS.profile}

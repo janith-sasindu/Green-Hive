@@ -389,7 +389,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {OFFER_SUBMITTED_TEXTS.bottomTabs.home}
@@ -409,7 +409,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#E68A00]`}
             >
               {OFFER_SUBMITTED_TEXTS.bottomTabs.jobs}
@@ -431,7 +431,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {OFFER_SUBMITTED_TEXTS.bottomTabs.active}
@@ -451,7 +451,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {OFFER_SUBMITTED_TEXTS.bottomTabs.profile}
@@ -566,7 +566,7 @@ export const TransporterOfferSubmittedScreen: React.FC<
                       <Text className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
                         {OFFER_SUBMITTED_TEXTS.profileModal.darkModeTitle}
                       </Text>
-                      <Text className="text-[10.5px] text-gray-500 dark:text-slate-400">
+                      <Text className="text-[11px] text-gray-500 dark:text-slate-400">
                         {isDark
                           ? OFFER_SUBMITTED_TEXTS.profileModal.darkModeActive
                           : OFFER_SUBMITTED_TEXTS.profileModal.lightModeActive}

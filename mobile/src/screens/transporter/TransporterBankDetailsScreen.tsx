@@ -428,7 +428,7 @@ export const TransporterBankDetailsScreen: React.FC<
               {/* Bottom row: Holder name, Branch, Type */}
               <View className="flex-row items-end justify-between pt-2 border-t border-slate-700/60">
                 <View className="flex-1 pr-2">
-                  <Text className="text-[10px] uppercase tracking-wider text-slate-400 font-medium">
+                  <Text className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
                     {BANK_DETAILS_CARD.accountHolderLabel}
                   </Text>
                   <Text
@@ -440,7 +440,7 @@ export const TransporterBankDetailsScreen: React.FC<
                 </View>
 
                 <View className="items-end">
-                  <Text className="text-[10px] uppercase tracking-wider text-slate-400 font-medium">
+                  <Text className="text-[11px] uppercase tracking-wider text-slate-400 font-medium">
                     {BANK_DETAILS_CARD.branchTypeLabel}
                   </Text>
                   <Text
@@ -754,7 +754,7 @@ export const TransporterBankDetailsScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {BANK_DETAILS_TABS.home}
@@ -774,7 +774,7 @@ export const TransporterBankDetailsScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {BANK_DETAILS_TABS.jobs}
@@ -794,7 +794,7 @@ export const TransporterBankDetailsScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {BANK_DETAILS_TABS.active}
@@ -814,7 +814,7 @@ export const TransporterBankDetailsScreen: React.FC<
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#E68A00]`}
             >
               {BANK_DETAILS_TABS.profile}

@@ -613,6 +613,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                   className="font-black text-white text-base sm:text-lg text-center"
                 >
                   {profile.completedJobs}
@@ -630,6 +631,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                   className="font-black text-white text-base sm:text-lg text-center"
                 >
                   {profile.totalEarnings || MOCK_TRANSPORTER_PROFILE.totalEarnings}
@@ -647,6 +649,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
                 <Text
                   numberOfLines={1}
                   adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                   className="font-black text-white text-base sm:text-lg text-center"
                 >
                   {profile.onTimeDeliveryRate || MOCK_TRANSPORTER_PROFILE.onTimeDeliveryRate}
@@ -916,7 +919,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {PROFILE_NAV_TABS.home}
@@ -936,7 +939,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {PROFILE_NAV_TABS.jobs}
@@ -956,7 +959,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {PROFILE_NAV_TABS.active}
@@ -976,7 +979,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-bold text-[#E68A00]`}
             >
               {PROFILE_NAV_TABS.profile}
