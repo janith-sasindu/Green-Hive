@@ -72,7 +72,7 @@ export const AppHeader = ({ title, showBack = false, action }: AppHeaderProps) =
               <Feather name="message-circle" size={20} color={theme.icon} />
               {chatUnreadCount > 0 && (
                 <View className="absolute right-0.5 top-0.5 min-w-[16px] h-4 items-center justify-center rounded-full bg-[#1565c0] px-1">
-                  <Text className="text-[9px] font-bold text-white">
+                  <Text className="text-[11px] font-bold text-white">
                     {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                   </Text>
                 </View>

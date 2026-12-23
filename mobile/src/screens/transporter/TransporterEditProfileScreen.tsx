@@ -18,6 +18,9 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { SmoothScrollView } from "../../components/common/SmoothScrollView";
 import { ThemedAlertModal, ThemedAlertModalType } from "../../components/common";
+import { EmailOtpModal } from "../../components/auth/EmailOtpModal";
+import { WrongOtpModal } from "../../components/auth/WrongOtpModal";
+import { useEmailChangeVerification } from "../../hooks/useEmailChangeVerification";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
 import { isValidEmail } from "../../utils/validation";
 import {
@@ -54,6 +57,7 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
   const [name, setName] = useState(MOCK_TRANSPORTER_PROFILE.name || "");
   const [phone, setPhone] = useState(MOCK_TRANSPORTER_PROFILE.phone || "");
   const [email, setEmail] = useState(MOCK_TRANSPORTER_PROFILE.email || "");
+  const [originalEmail, setOriginalEmail] = useState(MOCK_TRANSPORTER_PROFILE.email || "");
   const [baseLocation, setBaseLocation] = useState(MOCK_TRANSPORTER_PROFILE.baseLocation || "");
   const [vehicleType, setVehicleType] = useState("");
   const [vehiclePlate, setVehiclePlate] = useState(MOCK_TRANSPORTER_PROFILE.vehiclePlate || "");
@@ -68,6 +72,26 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [tempPhotoUri, setTempPhotoUri] = useState<string | null>(null);
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
+
+  const {
+    emailChanged,
+    newEmailVerified,
+    isEmailReadyToSave,
+    canClickVerify,
+    emailVerificationToken,
+    otpSending,
+    otpVerifying,
+    otpModalVisible,
+    wrongOtpVisible,
+    wrongOtpMessage,
+    sendOtpError,
+    setSendOtpError,
+    sendOtp,
+    verifyOtp,
+    resetVerification,
+    closeOtpModal,
+    closeWrongOtp,
+  } = useEmailChangeVerification(email, originalEmail);
 
   // Themed Alert Modal State
   const [alertConfig, setAlertConfig] = useState<{
@@ -113,7 +137,10 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
           const d = json.data;
           if (d.name) setName(d.name);
           if (d.phone) setPhone(d.phone);
-          if (d.email) setEmail(d.email);
+          if (d.email) {
+            setEmail(d.email);
+            setOriginalEmail(d.email);
+          }
           if (d.baseLocation !== undefined) setBaseLocation(d.baseLocation || "");
           if (d.vehicleType) setVehicleType(d.vehicleType);
           if (d.vehiclePlate) setVehiclePlate(d.vehiclePlate);
@@ -278,6 +305,15 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
       return;
     }
 
+    if (!isEmailReadyToSave) {
+      showAlert(
+        "Verify New Email",
+        "Please verify your new email address with the OTP before saving changes.",
+        { type: "warning" }
+      );
+      return;
+    }
+
     if (!trimmedVehicle) {
       showAlert(
         EDIT_PROFILE_MESSAGES.validation.missingVehicle.title,
@@ -307,6 +343,7 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
           name: trimmedName,
           phone: trimmedPhone,
           email: trimmedEmail,
+          emailVerificationToken: emailVerificationToken ?? undefined,
           baseLocation: trimmedLocation,
           vehicleType: trimmedVehicle,
           vehiclePlate: trimmedPlate,
@@ -317,6 +354,8 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
       const json = await response.json();
 
       if (json.success) {
+        setOriginalEmail(trimmedEmail);
+        resetVerification();
         const updatedProfile: TransporterProfile = {
           ...MOCK_TRANSPORTER_PROFILE,
           ...(json.data || {}),
@@ -546,18 +585,88 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
                 <Text className="text-xs font-semibold text-gray-600 dark:text-slate-300 mb-1.5">
                   {EDIT_PROFILE_TEXTS.emailLabel}
                 </Text>
-                <View className="flex-row items-center px-3.5 py-2.5 sm:py-3 rounded-2xl bg-gray-50 dark:bg-slate-700/60 border border-gray-200/70 dark:border-slate-600">
-                  <Ionicons name="mail-outline" size={18} color={colors.icon} />
+                <View
+                  className={`flex-row items-center px-3.5 py-2.5 sm:py-3 rounded-2xl border ${
+                    newEmailVerified
+                      ? "bg-[#F0FDF4] dark:bg-emerald-950/30 border-[#16A34A]"
+                      : "bg-gray-50 dark:bg-slate-700/60 border-gray-200/70 dark:border-slate-600"
+                  }`}
+                >
+                  <Ionicons
+                    name="mail-outline"
+                    size={18}
+                    color={newEmailVerified ? "#16A34A" : colors.icon}
+                  />
                   <TextInput
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(val) => {
+                      if (newEmailVerified) return;
+                      setEmail(val);
+                      if (sendOtpError) setSendOtpError("");
+                    }}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    editable={!newEmailVerified}
                     placeholder={EDIT_PROFILE_PLACEHOLDERS.email}
                     placeholderTextColor="#9CA3AF"
-                    className="flex-1 ml-2.5 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white p-0"
+                    className={`flex-1 ml-2.5 text-xs sm:text-sm font-semibold p-0 ${
+                      newEmailVerified
+                        ? "text-gray-600 dark:text-emerald-200"
+                        : "text-gray-900 dark:text-white"
+                    }`}
                   />
+                  {newEmailVerified && (
+                    <Ionicons name="checkmark-circle" size={19} color="#16A34A" />
+                  )}
                 </View>
+
+                {sendOtpError ? (
+                  <Text className="mt-1.5 text-xs font-medium text-red-500">
+                    {sendOtpError}
+                  </Text>
+                ) : null}
+
+                {emailChanged && (
+                  newEmailVerified ? (
+                    <View className="mt-2 flex-row items-center">
+                      <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                      <Text className="ml-1.5 text-xs font-semibold text-[#16A34A]">
+                        New email verified
+                      </Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      onPress={() => { void sendOtp(); }}
+                      disabled={!canClickVerify}
+                      activeOpacity={0.8}
+                      className={`mt-2 h-10 flex-row items-center justify-center rounded-xl ${
+                        canClickVerify ? "bg-[#176B2C]" : "bg-[#CBD5E1] dark:bg-slate-700"
+                      }`}
+                    >
+                      {otpSending ? (
+                        <>
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                          <Text className="ml-2 text-xs font-bold text-white">Sending OTP...</Text>
+                        </>
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="shield-checkmark-outline"
+                            size={15}
+                            color={canClickVerify ? "#FFFFFF" : "#64748B"}
+                          />
+                          <Text
+                            className={`ml-1.5 text-xs font-bold ${
+                              canClickVerify ? "text-white" : "text-[#64748B] dark:text-slate-400"
+                            }`}
+                          >
+                            Verify Email
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  )
+                )}
               </View>
 
               {/* Base Location */}
@@ -938,6 +1047,22 @@ export const TransporterEditProfileScreen: React.FC<TransporterEditProfileScreen
           onClose={() => setAlertConfig(null)}
         />
       )}
+
+      <EmailOtpModal
+        visible={otpModalVisible}
+        email={email.trim().toLowerCase()}
+        verifying={otpVerifying}
+        resending={otpSending}
+        onConfirm={(code) => { void verifyOtp(code); }}
+        onResend={sendOtp}
+        onCancel={closeOtpModal}
+      />
+
+      <WrongOtpModal
+        visible={wrongOtpVisible}
+        message={wrongOtpMessage}
+        onClose={closeWrongOtp}
+      />
     </View>
   );
 };

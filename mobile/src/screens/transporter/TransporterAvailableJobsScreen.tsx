@@ -422,7 +422,7 @@ export const TransporterAvailableJobsScreen = ({
                   {job.id}
                 </Text>
                 <View className="rounded-full bg-amber-100/70 dark:bg-amber-500/20 px-2.5 py-0.5">
-                  <Text className="text-[10px] sm:text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                  <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
                     {job.status}
                   </Text>
                 </View>
@@ -510,7 +510,7 @@ export const TransporterAvailableJobsScreen = ({
                     adjustsFontSizeToFit
                     minimumFontScale={0.8}
                     className={`font-medium text-gray-400 dark:text-slate-400 ml-1.5 flex-1 ${
-                      isSmallDevice ? "text-[10.5px]" : "text-[11.5px]"
+                      isSmallDevice ? "text-[11px]" : "text-[11.5px]"
                     }`}
                   >
                     {job.pickupTime}
@@ -562,7 +562,7 @@ export const TransporterAvailableJobsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } ${
                 activeTab === "home"
                   ? "font-bold text-[#E68A00]"
@@ -593,7 +593,7 @@ export const TransporterAvailableJobsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } ${
                 activeTab === "jobs"
                   ? "font-bold text-[#E68A00]"
@@ -624,7 +624,7 @@ export const TransporterAvailableJobsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } ${
                 activeTab === "active"
                   ? "font-bold text-[#E68A00]"
@@ -655,7 +655,7 @@ export const TransporterAvailableJobsScreen = ({
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } ${
                 activeTab === "profile"
                   ? "font-bold text-[#E68A00]"
@@ -728,7 +728,7 @@ export const TransporterAvailableJobsScreen = ({
                       </Text>
                       <View className="flex-row items-center bg-[#FEF3C7] dark:bg-amber-950/60 px-2.5 py-1 rounded-full shrink-0">
                         <View className="h-2 w-2 rounded-full bg-[#E68A00] mr-1.5" />
-                        <Text className="text-[10.5px] sm:text-xs font-bold text-[#B45309] dark:text-amber-300">
+                        <Text className="text-[11px] sm:text-xs font-bold text-[#B45309] dark:text-amber-300">
                           {selectedJob.status || AVAILABLE_JOBS_CARD.defaultStatus}
                         </Text>
                       </View>
@@ -754,7 +754,7 @@ export const TransporterAvailableJobsScreen = ({
                     </Text>
 
                     {/* ROUTE Section */}
-                    <Text className="text-[10.5px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider mt-4 sm:mt-5 mb-2 sm:mb-2.5">
+                    <Text className="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider mt-4 sm:mt-5 mb-2 sm:mb-2.5">
                       {AVAILABLE_JOBS_ROUTE_MODAL.routeTitle}
                     </Text>
 
@@ -799,7 +799,7 @@ export const TransporterAvailableJobsScreen = ({
                     {/* Required Date & Required Time (Two Columns) */}
                     <View className="flex-row items-center gap-2 sm:gap-3 mt-2.5 sm:mt-3">
                       <View className="flex-1 rounded-2xl bg-[#F8FAFC] dark:bg-slate-700/60 p-2.5 sm:p-3.5 border border-slate-100 dark:border-slate-600">
-                        <Text className="text-[10.5px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
+                        <Text className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
                           {AVAILABLE_JOBS_ROUTE_MODAL.requiredDateLabel}
                         </Text>
                         <Text
@@ -813,7 +813,7 @@ export const TransporterAvailableJobsScreen = ({
                       </View>
 
                       <View className="flex-1 rounded-2xl bg-[#F8FAFC] dark:bg-slate-700/60 p-2.5 sm:p-3.5 border border-slate-100 dark:border-slate-600">
-                        <Text className="text-[10.5px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
+                        <Text className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
                           {AVAILABLE_JOBS_ROUTE_MODAL.requiredTimeLabel}
                         </Text>
                         <Text
@@ -908,7 +908,7 @@ export const TransporterAvailableJobsScreen = ({
                   {AVAILABLE_JOBS_MODALS.notificationsTitle}
                 </Text>
                 <View className="ml-2 bg-[#FEF3C7] dark:bg-amber-950/60 px-2 py-0.5 rounded-full">
-                  <Text className="text-[10.5px] sm:text-xs font-bold text-amber-800 dark:text-amber-300">
+                  <Text className="text-[11px] sm:text-xs font-bold text-amber-800 dark:text-amber-300">
                     {AVAILABLE_JOBS_MODALS.newCountBadge(notifications.length)}
                   </Text>
                 </View>
@@ -1072,7 +1072,7 @@ export const TransporterAvailableJobsScreen = ({
                       <Text className="text-xs sm:text-sm font-bold text-gray-900 dark:text-white">
                         {AVAILABLE_JOBS_MODALS.darkModeTitle}
                       </Text>
-                      <Text className="text-[10.5px] text-gray-500 dark:text-slate-400">
+                      <Text className="text-[11px] text-gray-500 dark:text-slate-400">
                         {isDark ? AVAILABLE_JOBS_MODALS.darkModeActive : AVAILABLE_JOBS_MODALS.lightModeActive}
                       </Text>
                     </View>

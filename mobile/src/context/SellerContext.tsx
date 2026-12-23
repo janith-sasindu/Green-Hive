@@ -14,7 +14,9 @@ import type {
 } from '../types/seller';
 import * as workflow from '../utils/sellerWorkflow';
 
-export type ProfileChanges = Partial<Pick<SellerProfile, 'phone' | 'email' | 'location' | 'avatarUri'>>;
+export type ProfileChanges = Partial<Pick<SellerProfile, 'phone' | 'email' | 'location' | 'avatarUri'>> & {
+  emailVerificationToken?: string;
+};
 
 interface SellerActions {
   updateProfile: (changes: ProfileChanges) => Promise<void>;

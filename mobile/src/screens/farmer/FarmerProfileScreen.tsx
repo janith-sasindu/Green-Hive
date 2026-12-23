@@ -307,7 +307,7 @@ export const FarmerProfileScreen = ({
                 <View key={lbl} className="flex-row flex-1 items-center justify-center">
                   {idx > 0 && <View className="h-7 w-[1px] bg-white/25 mr-2" />}
                   <View className="flex-1 items-center">
-                    <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-white text-base text-center">{val}</Text>
+                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} className="font-black text-white text-base text-center">{val}</Text>
                     <Text className="font-semibold text-white/80 text-[11px] text-center mt-0.5">{lbl}</Text>
                   </View>
                 </View>
@@ -380,13 +380,17 @@ export const FarmerProfileScreen = ({
         isDark={isDark}
         onClose={() => setEditProfileVisible(false)}
         onReopen={() => setEditProfileVisible(true)}
-        onSave={async profile => {
+        onSave={async (profile, emailVerificationToken) => {
           try {
-            await apiClient.put("/farmer/profile", profile);
+            await apiClient.put("/farmer/profile", {
+              ...profile,
+              emailVerificationToken,
+            });
             setFarmerProfile(profile);
             onProfileUpdated?.({ name: profile.name, location: profile.location });
-          } catch {
-            Alert.alert("Unable to save profile", "Check your details and try again.");
+          } catch (err: any) {
+            const msg = err?.response?.data?.message || "Check your details and try again.";
+            Alert.alert("Unable to save profile", msg);
           }
         }}
       />

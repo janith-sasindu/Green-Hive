@@ -27,10 +27,12 @@ interface BottomSheetProps {
   icon?: FeatherIconName;
   /** Pinned below the scrollable content, e.g. the save button. */
   footer?: React.ReactNode;
+  /** Optional full-screen overlay rendered inside the sheet Modal. */
+  overlay?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export const BottomSheet = ({ visible, onClose, title, icon, footer, children }: BottomSheetProps) => {
+export const BottomSheet = ({ visible, onClose, title, icon, footer, overlay, children }: BottomSheetProps) => {
   const insets = useSafeAreaInsets();
   const theme = useSellerTheme();
   const translateY = useRef(new Animated.Value(SLIDE_DISTANCE)).current;
@@ -91,6 +93,7 @@ export const BottomSheet = ({ visible, onClose, title, icon, footer, children }:
           </View>
         </Animated.View>
       </KeyboardAvoidingView>
+      {overlay}
     </Modal>
   );
 };

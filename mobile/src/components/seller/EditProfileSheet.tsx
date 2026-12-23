@@ -1,10 +1,13 @@
 // Bottom sheet for editing the seller's contact details and location, with validation.
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { DISTRICTS } from '../../constants/districts';
 import { useSeller } from '../../context/SellerContext';
+import { useEmailChangeVerification } from '../../hooks/useEmailChangeVerification';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, isValidPhone } from '../../utils/validation';
+import { EmailOtpModal } from '../auth/EmailOtpModal';
+import { WrongOtpModal } from '../auth/WrongOtpModal';
 import { BottomSheet } from './BottomSheet';
 import { useSellerTheme } from './theme';
 import { FormField, PrimaryButton, SecondaryButton, ink } from './ui';
@@ -23,6 +26,26 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
   const [districtListOpen, setDistrictListOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
 
+  const {
+    emailChanged,
+    newEmailVerified,
+    isEmailReadyToSave,
+    canClickVerify,
+    emailVerificationToken,
+    otpSending,
+    otpVerifying,
+    otpModalVisible,
+    wrongOtpVisible,
+    wrongOtpMessage,
+    sendOtpError,
+    setSendOtpError,
+    sendOtp,
+    verifyOtp,
+    resetVerification,
+    closeOtpModal,
+    closeWrongOtp,
+  } = useEmailChangeVerification(email, profile.email);
+
   // Start from the saved profile every time the sheet is opened
   useEffect(() => {
     if (!visible) return;
@@ -31,18 +54,29 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
     setLocation(profile.location || '');
     setDistrictListOpen(false);
     setShowErrors(false);
-  }, [visible, profile]);
+    resetVerification();
+  }, [visible, profile, resetVerification]);
 
   const phoneError = isValidPhone(phone) ? undefined : 'Enter a valid phone number, e.g. +94 71 234 5678.';
-  const emailError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
+  const emailFormatError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
+  const emailVerifyError =
+    !emailFormatError && !isEmailReadyToSave
+      ? 'Please verify your new email address with the OTP before saving changes.'
+      : undefined;
+  const displayedEmailError = sendOtpError || (showErrors ? emailFormatError || emailVerifyError : undefined);
   const locationError = location.trim().length >= 2 ? undefined : 'Enter your location (city or district).';
 
   const handleSave = () => {
-    if (phoneError || emailError || locationError) {
+    if (phoneError || emailFormatError || emailVerifyError || locationError) {
       setShowErrors(true);
       return;
     }
-    updateProfile({ phone: phone.trim(), email: email.trim(), location: location.trim() });
+    updateProfile({
+      phone: phone.trim(),
+      email: email.trim(),
+      location: location.trim(),
+      emailVerificationToken: emailVerificationToken ?? undefined,
+    });
     onClose();
   };
 
@@ -51,6 +85,26 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
       visible={visible}
       onClose={onClose}
       title="Edit Profile"
+      overlay={
+        <>
+          <EmailOtpModal
+            visible={otpModalVisible}
+            email={email.trim().toLowerCase()}
+            verifying={otpVerifying}
+            resending={otpSending}
+            inlineOverlay
+            onConfirm={(code) => { void verifyOtp(code); }}
+            onResend={sendOtp}
+            onCancel={closeOtpModal}
+          />
+          <WrongOtpModal
+            visible={wrongOtpVisible}
+            message={wrongOtpMessage}
+            inlineOverlay
+            onClose={closeWrongOtp}
+          />
+        </>
+      }
       footer={
         <View className="flex-row gap-3">
           <View className="flex-1">
@@ -72,17 +126,68 @@ export const EditProfileSheet = ({ visible, onClose }: EditProfileSheetProps) =>
           placeholder="+94 71 234 5678"
           error={showErrors ? phoneError : undefined}
         />
-        <FormField
-          label="Email Address"
-          icon="mail"
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="name@example.com"
-          error={showErrors ? emailError : undefined}
-        />
+        <View className="mb-4">
+          <FormField
+            label="Email Address"
+            icon="mail"
+            value={email}
+            onChangeText={(value) => {
+              if (newEmailVerified) return;
+              setEmail(value);
+              if (sendOtpError) setSendOtpError('');
+            }}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!newEmailVerified}
+            placeholder="name@example.com"
+            rightIcon={
+              newEmailVerified ? <Ionicons name="checkmark-circle" size={20} color="#16A34A" /> : undefined
+            }
+            error={displayedEmailError}
+          />
+          {emailChanged && (
+            newEmailVerified ? (
+              <View className="-mt-2 flex-row items-center">
+                <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                <Text className="ml-1.5 text-xs font-semibold text-[#16A34A]">
+                  New email verified
+                </Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                onPress={() => { void sendOtp(); }}
+                disabled={!canClickVerify}
+                activeOpacity={0.8}
+                className={`-mt-2 h-10 flex-row items-center justify-center rounded-xl ${
+                  canClickVerify ? 'bg-[#176B2C]' : 'bg-[#CBD5E1] dark:bg-slate-700'
+                }`}
+              >
+                {otpSending ? (
+                  <>
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <Text className="ml-2 text-xs font-bold text-white">Sending OTP...</Text>
+                  </>
+                ) : (
+                  <>
+                    <Ionicons
+                      name="shield-checkmark-outline"
+                      size={15}
+                      color={canClickVerify ? '#FFFFFF' : '#64748B'}
+                    />
+                    <Text
+                      className={`ml-1.5 text-xs font-bold ${
+                        canClickVerify ? 'text-white' : 'text-[#64748B] dark:text-slate-400'
+                      }`}
+                    >
+                      Verify Email
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )
+          )}
+        </View>
 
         <FormField
           label="Location"

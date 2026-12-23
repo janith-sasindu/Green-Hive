@@ -705,7 +705,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                       }`}
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.65}
+                    minimumFontScale={0.71}
                   >
                     {stats.thisMonthEarnings}
                   </Text>
@@ -753,7 +753,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className={isSmallDevice ? "text-lg mb-0" : "text-2xl mb-0.5"}>🗺️</Text>
                 <Text
                   className={`font-bold text-white ${isExtraSmall
-                      ? "text-[10.5px]"
+                      ? "text-[11px]"
                       : isSmallDevice
                         ? "text-[11.5px]"
                         : "text-[13px]"
@@ -780,7 +780,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className={isSmallDevice ? "text-lg mb-0" : "text-2xl mb-0.5"}>🚚</Text>
                 <Text
                   className={`font-bold text-[#1F2937] dark:text-white ${isExtraSmall
-                      ? "text-[10.5px]"
+                      ? "text-[11px]"
                       : isSmallDevice
                         ? "text-[11.5px]"
                         : "text-[13px]"
@@ -816,7 +816,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className={isSmallDevice ? "text-lg mb-0" : "text-2xl mb-0.5"}>📋</Text>
                 <Text
                   className={`font-bold text-[#1F2937] dark:text-white ${isExtraSmall
-                      ? "text-[10.5px]"
+                      ? "text-[11px]"
                       : isSmallDevice
                         ? "text-[11.5px]"
                         : "text-[13px]"
@@ -843,7 +843,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className={isSmallDevice ? "text-lg mb-0" : "text-2xl mb-0.5"}>👤</Text>
                 <Text
                   className={`font-bold text-[#1F2937] dark:text-white ${isExtraSmall
-                      ? "text-[10.5px]"
+                      ? "text-[11px]"
                       : isSmallDevice
                         ? "text-[11.5px]"
                         : "text-[13px]"
@@ -878,7 +878,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 <Text className={isSmallDevice ? "text-lg mb-0" : "text-2xl mb-0.5"}>🏦</Text>
                 <Text
                   className={`font-bold text-[#1F2937] dark:text-white ${isExtraSmall
-                      ? "text-[10.5px]"
+                      ? "text-[11px]"
                       : isSmallDevice
                         ? "text-[11.5px]"
                         : "text-[13px]"
@@ -919,7 +919,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               <View className="flex-row items-center justify-between">
                 <View className="flex-row items-center rounded-full bg-[#FEF3C7] dark:bg-amber-500/20 px-2.5 py-1">
                   <View className="h-2 w-2 rounded-full bg-[#D97706] mr-1.5" />
-                  <Text className="text-[10.5px] sm:text-[11px] font-bold text-[#B45309] dark:text-amber-300">
+                  <Text className="text-[11px] font-bold text-[#B45309] dark:text-amber-300">
                     {activeJob.status}
                   </Text>
                 </View>
@@ -1058,7 +1058,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                     {job.id}
                   </Text>
                   <View className="rounded-full bg-[#FEF3C7] dark:bg-amber-500/20 px-2.5 py-0.5">
-                    <Text className="text-[10.5px] sm:text-[11px] font-bold text-[#B45309] dark:text-amber-300">
+                    <Text className="text-[11px] font-bold text-[#B45309] dark:text-amber-300">
                       {job.status}
                     </Text>
                   </View>
@@ -1226,7 +1226,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               color={activeTab === "home" ? "#E68A00" : colors.iconMuted}
             />
             <Text
-              className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+              className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                 } ${activeTab === "home"
                   ? "font-bold text-[#E68A00]"
                   : "font-medium text-[#9CA3AF] dark:text-slate-400"
@@ -1256,7 +1256,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               color={colors.iconMuted}
             />
             <Text
-              className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+              className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                 } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HOME_NAV_TABS.jobs}
@@ -1277,7 +1277,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               color={colors.iconMuted}
             />
             <Text
-              className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+              className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                 } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HOME_NAV_TABS.active}
@@ -1298,7 +1298,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
               color={colors.iconMuted}
             />
             <Text
-              className={`mt-0.5 ${isSmallDevice ? "text-[10px]" : "text-[11px]"
+              className={`mt-0.5 ${isSmallDevice ? "text-[11px]" : "text-[11px]"
                 } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {HOME_NAV_TABS.profile}
@@ -1356,7 +1356,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                       {offer.id}
                     </Text>
                     <View className="rounded-md bg-amber-50 dark:bg-amber-500/20 px-2 py-0.5">
-                      <Text className="text-[10.5px] sm:text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      <Text className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
                         {offer.status}
                       </Text>
                     </View>
@@ -1538,7 +1538,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                       </Text>
                       <View className="flex-row items-center bg-[#FEF3C7] dark:bg-amber-500/20 px-2.5 py-1 rounded-full shrink-0">
                         <View className="h-2 w-2 rounded-full bg-[#E68A00] mr-1.5" />
-                        <Text className="text-[10.5px] sm:text-xs font-bold text-[#B45309] dark:text-amber-300">
+                        <Text className="text-[11px] sm:text-xs font-bold text-[#B45309] dark:text-amber-300">
                           {selectedAvailableJob.status || "Open"}
                         </Text>
                       </View>
@@ -1563,7 +1563,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                     </Text>
 
                     {/* ROUTE Section */}
-                    <Text className="text-[10.5px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider mt-4 sm:mt-5 mb-2 sm:mb-2.5">
+                    <Text className="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-slate-400 uppercase tracking-wider mt-4 sm:mt-5 mb-2 sm:mb-2.5">
                       {HOME_AVAILABLE_JOB_MODAL.routeTitle}
                     </Text>
 
@@ -1608,7 +1608,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                     {/* Required Date & Required Time (Two Columns) */}
                     <View className="flex-row items-center gap-2 sm:gap-3 mt-2.5 sm:mt-3">
                       <View className="flex-1 rounded-2xl bg-[#F8FAFC] dark:bg-slate-700 p-2.5 sm:p-3.5 border border-slate-100 dark:border-slate-600">
-                        <Text className="text-[10.5px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
+                        <Text className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
                           {HOME_AVAILABLE_JOB_MODAL.requiredDateLabel}
                         </Text>
                         <Text
@@ -1622,7 +1622,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                       </View>
 
                       <View className="flex-1 rounded-2xl bg-[#F8FAFC] dark:bg-slate-700 p-2.5 sm:p-3.5 border border-slate-100 dark:border-slate-600">
-                        <Text className="text-[10.5px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
+                        <Text className="text-[11px] sm:text-xs font-medium text-gray-400 dark:text-slate-400">
                           {HOME_AVAILABLE_JOB_MODAL.requiredTimeLabel}
                         </Text>
                         <Text

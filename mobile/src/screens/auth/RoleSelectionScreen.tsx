@@ -75,7 +75,7 @@ const RoleCard = ({
                     </Text>
                     {badge ? (
                         <View className="rounded-md bg-[#E8F5E9] px-2 py-0.5">
-                            <Text className="text-[10px] font-bold text-[#176B2C]">
+                            <Text className="text-[11px] font-bold text-[#176B2C]">
                                 {badge}
                             </Text>
                         </View>

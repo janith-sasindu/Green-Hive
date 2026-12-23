@@ -160,7 +160,7 @@ export const MessagesScreen = ({ onBack, isDark = false }: MessagesScreenProps) 
                 }`}
               >
                 <Text
-                  className={`text-[10px] font-semibold ${
+                  className={`text-[11px] font-semibold ${
                     item.participant.role === 'farmer'
                       ? isDark
                         ? 'text-emerald-300'

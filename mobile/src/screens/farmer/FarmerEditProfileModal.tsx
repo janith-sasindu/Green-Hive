@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -13,7 +14,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { useEmailChangeVerification } from "../../hooks/useEmailChangeVerification";
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, isValidPhone } from "../../utils/validation";
+import { EmailOtpModal } from "../../components/auth/EmailOtpModal";
+import { WrongOtpModal } from "../../components/auth/WrongOtpModal";
 import { FarmerPhotoSourceModal } from "./FarmerPhotoSourceModal";
 
 export interface FarmerProfileData {
@@ -37,7 +41,7 @@ interface FarmerEditProfileModalProps {
   isDark: boolean;
   onClose: () => void;
   onReopen?: () => void;
-  onSave: (profile: FarmerProfileData) => void;
+  onSave: (profile: FarmerProfileData, emailVerificationToken?: string) => void;
 }
 
 interface ProfileFieldProps {
@@ -48,6 +52,9 @@ interface ProfileFieldProps {
   placeholder: string;
   keyboardType?: "default" | "email-address" | "phone-pad";
   autoCapitalize?: "none" | "sentences";
+  editable?: boolean;
+  verified?: boolean;
+  noBottomMargin?: boolean;
   error?: string;
   isDark: boolean;
 }
@@ -60,10 +67,13 @@ const ProfileField = ({
   placeholder,
   keyboardType = "default",
   autoCapitalize = "sentences",
+  editable = true,
+  verified = false,
+  noBottomMargin = false,
   error,
   isDark,
 }: ProfileFieldProps) => (
-  <View className="mb-3.5">
+  <View className={noBottomMargin ? "" : "mb-3.5"}>
     <Text
       className="mb-1.5 text-xs font-semibold"
       style={{ color: isDark ? "#B7D8BD" : "#4B5563" }}
@@ -73,11 +83,17 @@ const ProfileField = ({
     <View
       className="flex-row items-center rounded-2xl border px-3.5 py-2.5"
       style={{
-        borderColor: error ? (isDark ? "#F87171" : "#FCA5A5") : isDark ? "#2A3D2E" : "#E5E7EB",
-        backgroundColor: isDark ? "#1E3324" : "#F9FAFB",
+        borderColor: error
+          ? isDark ? "#F87171" : "#FCA5A5"
+          : verified
+            ? "#16A34A"
+            : isDark ? "#2A3D2E" : "#E5E7EB",
+        backgroundColor: verified
+          ? isDark ? "#132E1C" : "#F0FDF4"
+          : isDark ? "#1E3324" : "#F9FAFB",
       }}
     >
-      <Ionicons name={icon} size={18} color={isDark ? "#A7D9B0" : "#4B5563"} />
+      <Ionicons name={icon} size={18} color={verified ? "#16A34A" : isDark ? "#A7D9B0" : "#4B5563"} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -86,9 +102,11 @@ const ProfileField = ({
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
         autoCorrect={false}
+        editable={editable}
         className="ml-2.5 flex-1 p-0 text-sm font-semibold"
-        style={{ color: isDark ? "#E8F5EA" : "#111827" }}
+        style={{ color: editable ? (isDark ? "#E8F5EA" : "#111827") : (isDark ? "#A7D9B0" : "#4B5563") }}
       />
+      {verified && <Ionicons name="checkmark-circle" size={19} color="#16A34A" />}
     </View>
     {error && <Text className="mt-1 text-[11px] text-red-500">{error}</Text>}
   </View>
@@ -115,6 +133,26 @@ export const FarmerEditProfileModal = ({
   const primaryText = isDark ? "#E8F5EA" : "#111827";
   const mutedText = isDark ? "#8DB898" : "#6B7280";
 
+  const {
+    emailChanged,
+    newEmailVerified,
+    isEmailReadyToSave,
+    canClickVerify,
+    emailVerificationToken,
+    otpSending,
+    otpVerifying,
+    otpModalVisible,
+    wrongOtpVisible,
+    wrongOtpMessage,
+    sendOtpError,
+    setSendOtpError,
+    sendOtp,
+    verifyOtp,
+    resetVerification,
+    closeOtpModal,
+    closeWrongOtp,
+  } = useEmailChangeVerification(email, profile.email);
+
   useEffect(() => {
     if (!visible) return;
     setName(profile.name);
@@ -124,7 +162,8 @@ export const FarmerEditProfileModal = ({
     setAvatarUri(profile.avatarUri);
     setPreviewUri(null);
     setShowErrors(false);
-  }, [visible, profile]);
+    resetVerification();
+  }, [visible, profile, resetVerification]);
 
   const handleTakePhoto = async () => {
     setPhotoSourceVisible(false);
@@ -197,30 +236,39 @@ export const FarmerEditProfileModal = ({
   const trimmedLocation = location.trim();
   const nameError = trimmedName ? undefined : "Enter your full name.";
   const phoneError = isValidPhone(phone) ? undefined : "Enter a valid phone number.";
-  const emailError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
+  const emailFormatError = isValidEmail(email) ? undefined : EMAIL_VALIDATION_MESSAGE;
+  const emailVerifyError =
+    !emailFormatError && !isEmailReadyToSave
+      ? "Please verify your new email address with the OTP before saving changes."
+      : undefined;
+  const displayedEmailError = sendOtpError || (showErrors ? emailFormatError || emailVerifyError : undefined);
   const locationError = trimmedLocation ? undefined : "Enter your farm location.";
 
   const handleSave = () => {
-    if (nameError || phoneError || emailError || locationError) {
+    if (nameError || phoneError || emailFormatError || emailVerifyError || locationError) {
       setShowErrors(true);
       return;
     }
 
-    onSave({
-      ...profile,
-      name: trimmedName,
-      avatarLetter: trimmedName.charAt(0).toUpperCase(),
-      avatarUri,
-      phone: phone.trim(),
-      email: email.trim(),
-      location: trimmedLocation,
-    });
+    onSave(
+      {
+        ...profile,
+        name: trimmedName,
+        avatarLetter: trimmedName.charAt(0).toUpperCase(),
+        avatarUri,
+        phone: phone.trim(),
+        email: email.trim(),
+        location: trimmedLocation,
+      },
+      emailVerificationToken ?? undefined
+    );
     onClose();
   };
 
   return (
     <>
       <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View className="flex-1">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         className="flex-1 justify-end"
@@ -312,17 +360,67 @@ export const FarmerEditProfileModal = ({
               error={showErrors ? phoneError : undefined}
               isDark={isDark}
             />
-            <ProfileField
-              label="Email Address"
-              icon="mail-outline"
-              value={email}
-              onChangeText={setEmail}
-              placeholder="name@example.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              error={showErrors ? emailError : undefined}
-              isDark={isDark}
-            />
+            <View className="mb-3.5">
+              <ProfileField
+                label="Email Address"
+                icon="mail-outline"
+                value={email}
+                onChangeText={(value) => {
+                  if (newEmailVerified) return;
+                  setEmail(value);
+                  if (sendOtpError) setSendOtpError("");
+                }}
+                placeholder="name@example.com"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                editable={!newEmailVerified}
+                verified={newEmailVerified}
+                noBottomMargin
+                error={displayedEmailError}
+                isDark={isDark}
+              />
+              {emailChanged && (
+                newEmailVerified ? (
+                  <View className="mt-2 flex-row items-center">
+                    <Ionicons name="checkmark-circle" size={15} color="#16A34A" />
+                    <Text className="ml-1.5 text-xs font-semibold text-[#16A34A]">
+                      New email verified
+                    </Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    onPress={() => { void sendOtp(); }}
+                    disabled={!canClickVerify}
+                    activeOpacity={0.8}
+                    className={`mt-2 h-10 flex-row items-center justify-center rounded-xl ${
+                      canClickVerify ? "bg-[#166534]" : isDark ? "bg-[#2A3D2E]" : "bg-[#CBD5E1]"
+                    }`}
+                  >
+                    {otpSending ? (
+                      <>
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <Text className="ml-2 text-xs font-bold text-white">Sending OTP...</Text>
+                      </>
+                    ) : (
+                      <>
+                        <Ionicons
+                          name="shield-checkmark-outline"
+                          size={15}
+                          color={canClickVerify ? "#FFFFFF" : isDark ? "#8DB898" : "#64748B"}
+                        />
+                        <Text
+                          className={`ml-1.5 text-xs font-bold ${
+                            canClickVerify ? "text-white" : isDark ? "text-[#8DB898]" : "text-[#64748B]"
+                          }`}
+                        >
+                          Verify Email
+                        </Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )
+              )}
+            </View>
             <ProfileField
               label="Farm Location"
               icon="location-outline"
@@ -353,6 +451,23 @@ export const FarmerEditProfileModal = ({
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
+      <EmailOtpModal
+        visible={otpModalVisible}
+        email={email.trim().toLowerCase()}
+        verifying={otpVerifying}
+        resending={otpSending}
+        inlineOverlay
+        onConfirm={(code) => { void verifyOtp(code); }}
+        onResend={sendOtp}
+        onCancel={closeOtpModal}
+      />
+      <WrongOtpModal
+        visible={wrongOtpVisible}
+        message={wrongOtpMessage}
+        inlineOverlay
+        onClose={closeWrongOtp}
+      />
+      </View>
       </Modal>
 
       <Modal

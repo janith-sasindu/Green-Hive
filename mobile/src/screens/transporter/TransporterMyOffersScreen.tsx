@@ -590,7 +590,7 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } ${
                 activeTab === "home"
                   ? "font-bold text-[#E68A00]"
@@ -614,7 +614,7 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {MY_OFFERS_TEXTS.bottomTabs.jobs}
@@ -634,7 +634,7 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {MY_OFFERS_TEXTS.bottomTabs.active}
@@ -654,7 +654,7 @@ export const TransporterMyOffersScreen: React.FC<TransporterMyOffersScreenProps>
             />
             <Text
               className={`mt-0.5 ${
-                isSmallDevice ? "text-[10px]" : "text-[11px]"
+                isSmallDevice ? "text-[11px]" : "text-[11px]"
               } font-medium text-[#9CA3AF] dark:text-slate-400`}
             >
               {MY_OFFERS_TEXTS.bottomTabs.profile}
