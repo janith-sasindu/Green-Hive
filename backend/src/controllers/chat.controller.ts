@@ -402,7 +402,7 @@ export const getConversationMessages = async (req: MarketplaceRequest, res: Resp
       beforeClause = 'AND id < ?';
       params.push(beforeId);
     }
-    params.push(limit + 1);
+    const safeLimitPlusOne = Math.max(2, Math.min(limit + 1, 101));
 
     const [rows] = await pool.execute<RowDataPacket[]>(
       `SELECT id, conversation_id, sender_id, receiver_id, client_message_id,
@@ -412,7 +412,7 @@ export const getConversationMessages = async (req: MarketplaceRequest, res: Resp
          AND id > ?
          ${beforeClause}
        ORDER BY id DESC
-       LIMIT ?`,
+       LIMIT ${safeLimitPlusOne}`,
       params
     );
 
