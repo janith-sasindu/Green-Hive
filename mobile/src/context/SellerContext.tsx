@@ -1,3 +1,5 @@
+import { stripeApi } from '../api/stripeApi';
+import { useSandboxCheckout } from '../hooks/useSandboxCheckout';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
@@ -83,7 +85,15 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
   }, [apply]);
 
   useLiveRefresh(load);
+  useEffect(() => {
+    void stripeApi.recover().then(results => {
+      if (results.some(result => result.status === 'paid')) void load();
+    }).catch(() => {
+      // A transient Stripe outage should not prevent browsing the marketplace.
+    });
+  }, [load]);
 
+  const pay = useSandboxCheckout();
   const actions = useMemo<SellerActions>(() => {
     // Quiet actions report a failure with an alert, then re-sync so the screen shows the truth
     const quiet = async (request: Promise<{ state: SellerState }>) => {
@@ -98,7 +108,8 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
     return {
       updateProfile: (changes) => quiet(sellerApi.updateProfile(changes)),
       placeOrder: async (input) => {
-        const { orderId, state: next } = await sellerApi.placeOrder(input);
+        const orderId = await pay(input);
+        const { state: next } = await sellerApi.getState();
         apply(next);
         const order = next.orders.find((item) => item.id === orderId);
         if (!order) throw new Error('The order was placed but could not be loaded. Check My Orders.');
@@ -112,7 +123,14 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
         return requirement;
       },
       rejectFulfillmentRequest: (requestId) => quiet(sellerApi.rejectFulfillmentRequest(requestId)),
-      approveTransportOffer: (jobId, offerId) => quiet(sellerApi.approveTransportOffer(jobId, offerId)),
+      approveTransportOffer: async (jobId, offerId) => {
+        try {
+          await pay({ jobId, offerId });
+          await load();
+        } catch (error) {
+          Alert.alert('Transport payment', messageOf(error));
+        }
+      },
       rejectTransportOffer: (jobId, offerId) => quiet(sellerApi.rejectTransportOffer(jobId, offerId)),
       confirmReceipt: async (orderId) => {
         apply((await sellerApi.confirmReceipt(orderId)).state);
@@ -122,7 +140,7 @@ export const SellerProvider = ({ children }: { children: React.ReactNode }) => {
       saveNotificationSettings: (settings) => quiet(sellerApi.saveNotificationSettings(settings)),
       refresh: load,
     };
-  }, [apply, load]);
+  }, [apply, load, pay]);
 
   const value = useMemo<SellerContextValue | null>(
     () =>

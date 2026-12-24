@@ -20,6 +20,7 @@ export const ORDER_STATUS: Record<Order['status'], StatusMeta> = {
 };
 
 export const PRODUCT_PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
+  REFUNDED: { label: 'Refunded', tone: 'gray' },
   NOT_REQUIRED: { label: 'Not required', tone: 'gray' },
   PENDING: { label: 'Awaiting payment', tone: 'gray' },
   HELD: { label: 'Pending Settlement', tone: 'amber' },
@@ -27,6 +28,7 @@ export const PRODUCT_PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
 };
 
 export const TRANSPORT_PAYMENT_STATUS: Record<PaymentStatus, StatusMeta> = {
+  REFUNDED: { label: 'Refunded', tone: 'gray' },
   NOT_REQUIRED: { label: 'Not required', tone: 'gray' },
   PENDING: { label: 'Awaiting transporter', tone: 'gray' },
   HELD: { label: 'Pending Settlement', tone: 'amber' },

@@ -88,6 +88,9 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
 
 /** One-line guidance on what the seller should expect or do next. */
 const getNextStep = (order: Order, job?: SellerTransportJob, transporterName?: string): string => {
+  if (order.productPaymentStatus === 'REFUNDED' || order.transportPaymentStatus === 'REFUNDED') {
+    return 'A sandbox payment was refunded. See Payments below for details.';
+  }
   if (order.status === 'COMPLETED') {
     return order.completedAt
       ? `Completed on ${formatDateTime(order.completedAt)}. All order payments are marked settled.`
@@ -225,6 +228,7 @@ export const OrderDetailScreen = () => {
             <PaymentRow
               title="Product payment"
               caption={
+                order.productPaymentStatus === 'REFUNDED' ? 'Returned to the original test card' :
                 order.productPaymentStatus === 'RELEASED'
                   ? `Settled with ${order.farmer.name}`
                   : 'Settles with the farmer upon receipt confirmation'
@@ -236,6 +240,7 @@ export const OrderDetailScreen = () => {
               <PaymentRow
                 title="Transportation payment"
                 caption={
+                  order.transportPaymentStatus === 'REFUNDED' ? 'Returned to the original test card' :
                   order.transportPaymentStatus === 'RELEASED'
                     ? `Settled with ${transporterName ?? 'the transporter'}`
                     : order.transportPaymentStatus === 'HELD'

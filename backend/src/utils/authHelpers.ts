@@ -235,7 +235,6 @@ export async function ensureAuthSchema(): Promise<void> {
   }
 
   await pool.query('ALTER TABLE users MODIFY COLUMN verified TINYINT(1) DEFAULT 1');
-  await pool.query('DROP TABLE IF EXISTS identity_documents');
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS password_resets (

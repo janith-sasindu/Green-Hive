@@ -69,7 +69,8 @@ export const getDashboardStats = (orders: Order[]): DashboardStats => ({
  * can only be confirmed after the transporter has confirmed delivery.
  */
 export const canConfirmReceipt = (order: Order): boolean =>
-  order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : order.status === 'DELIVERED';
+  order.productPaymentStatus !== 'REFUNDED' &&
+  (order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : order.status === 'DELIVERED');
 
 /** A requirement stops accepting fulfillment requests once it is reserved or past its deadline. */
 export const getRequirementStatus = (

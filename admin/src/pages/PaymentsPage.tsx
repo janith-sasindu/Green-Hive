@@ -9,7 +9,7 @@ import {
   AlertCircle,
   ArrowRight,
 } from 'lucide-react';
-import { getPayments, releasePayment } from '../services/api';
+import { getPayments, releasePayment, refundStripe } from '../services/api';
 
 export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
@@ -22,6 +22,10 @@ export default function PaymentsPage() {
     totalTransactionsCount: 0,
   });
 
+  const [checkouts, setCheckouts] = useState<Array<{
+    id: string; intent_id: string | null; resource_key: string; status: string;
+    order_id: number | null; amount_minor: number; failure_reason: string | null;
+  }>>([]);
   const [holdingPayments, setHoldingPayments] = useState<any[]>([]);
   const [completedPayments, setCompletedPayments] = useState<any[]>([]);
 
@@ -33,6 +37,7 @@ export default function PaymentsPage() {
       const res = await getPayments();
 
       if (res.data.success) {
+        setCheckouts(res.data.checkouts || []);
         setSummary(res.data.summary);
         setHoldingPayments(res.data.holdingPayments || []);
         setCompletedPayments(res.data.completedPayments || []);
@@ -102,6 +107,41 @@ export default function PaymentsPage() {
           <span>{errorMessage}</span>
         </div>
       )}
+
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+        <h3 className="font-bold text-slate-800 dark:text-white">Stripe sandbox</h3>
+        <p className="text-sm text-slate-500 mt-1">Latest 100 checkouts. Settlement is simulated. No payouts are sent.</p>
+        <div className="overflow-auto max-h-80 mt-4">
+          <table className="w-full text-left text-sm text-slate-700 dark:text-slate-200">
+            <thead><tr>{['Payment intent', 'For', 'Amount', 'Status', ''].map(label =>
+              <th className="p-2" key={label}>{label}</th>)}</tr></thead>
+            <tbody>{checkouts.map(item => (
+              <tr key={item.id} className="border-t border-slate-100 dark:border-slate-800">
+                <td className="p-2 font-mono text-xs">{item.intent_id || 'Creating intent'}</td>
+                <td className="p-2">{item.resource_key}{item.order_id && ' ? Order ' + item.order_id}</td>
+                <td className="p-2 whitespace-nowrap">Rs. {(item.amount_minor / 100).toFixed(2)}</td>
+                <td className="p-2 capitalize">{item.status.replace(/_/g, ' ')}
+                  {item.failure_reason && <div className="text-xs text-rose-600">{item.failure_reason}</div>}</td>
+                <td className="p-2">{['paid', 'refund_required'].includes(item.status) &&
+                  <button className="text-rose-600 font-semibold disabled:opacity-50" disabled={actionLoading !== null}
+                    onClick={async () => {
+                      if (!window.confirm('Refund the full Stripe sandbox payment? This does not undo delivery or restock products.')) return;
+                      setActionLoading(item.id);
+                      try {
+                        await refundStripe(item.id);
+                        await fetchPayments();
+                      } catch {
+                        setErrorMessage('Refund could not be verified. Refresh before trying again.');
+                      } finally {
+                        setActionLoading(null);
+                      }
+                    }}>Refund</button>}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          {!checkouts.length && !loading && <p className="p-2 text-slate-500">No sandbox checkouts yet.</p>}
+        </div>
+      </section>
 
       {/* 1. Top 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">

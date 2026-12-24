@@ -8,6 +8,8 @@ import adminRoutes from './routes/admin.routes';
 import transporterRoutes from './routes/transporter.routes';
 import farmerRoutes from './routes/farmer.routes';
 import accountRoutes from './routes/account.routes';
+import stripeRoutes from './routes/stripeRoutes';
+import { handleStripeWebhook } from './controllers/stripeController';
 import sellerRoutes from './routes/seller.routes';
 import chatRoutes from './routes/chat.routes';
 import { initChatSocket } from './realtime/chatSocket';
@@ -19,6 +21,7 @@ const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(cors());
+app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), handleStripeWebhook);
 app.use('/api/auth', accountRoutes);
 
 app.use('/api/farmer/products', express.json({ limit: '3mb' }));
@@ -35,6 +38,7 @@ app.use('/api/transporter', transporterRoutes);
 app.use('/api/farmer', farmerRoutes);
 
 // Seller Routes
+app.use('/api/stripe', stripeRoutes);
 app.use('/api/seller', sellerRoutes);
 
 // Chat Routes
