@@ -82,17 +82,22 @@ async function fetchConversationSummaryForUser(
      LEFT JOIN chat_user_presence p ON p.user_id = other.id
      LEFT JOIN conversation_user_settings cus
        ON cus.conversation_id = c.id AND cus.user_id = ?
-     LEFT JOIN messages lm
-       ON lm.id = (
-         SELECT MAX(m2.id)
-         FROM messages m2
-         WHERE m2.conversation_id = c.id
-           AND m2.id > COALESCE(cus.cleared_before_message_id, 0)
-       )
+     LEFT JOIN (
+       SELECT c2.id AS conversation_id, MAX(m2.id) AS last_msg_id
+       FROM conversations c2
+       LEFT JOIN conversation_user_settings cus2
+         ON cus2.conversation_id = c2.id AND cus2.user_id = ?
+       JOIN messages m2
+         ON m2.conversation_id = c2.id
+        AND m2.id > COALESCE(cus2.cleared_before_message_id, 0)
+       WHERE c2.id = ?
+       GROUP BY c2.id
+     ) lm_ref ON lm_ref.conversation_id = c.id
+     LEFT JOIN messages lm ON lm.id = lm_ref.last_msg_id
      WHERE c.id = ?
        AND (c.farmer_id = ? OR c.seller_id = ?)
      LIMIT 1`,
-    [userId, userId, userId, conversationId, userId, userId]
+    [userId, userId, userId, userId, conversationId, conversationId, userId, userId]
   );
 
   const r = rows[0];
@@ -185,17 +190,22 @@ export const listConversations = async (req: MarketplaceRequest, res: Response) 
        LEFT JOIN chat_user_presence p ON p.user_id = other.id
        LEFT JOIN conversation_user_settings cus
          ON cus.conversation_id = c.id AND cus.user_id = ?
-       LEFT JOIN messages lm
-         ON lm.id = (
-           SELECT MAX(m2.id)
-           FROM messages m2
-           WHERE m2.conversation_id = c.id
-             AND m2.id > COALESCE(cus.cleared_before_message_id, 0)
-         )
+       LEFT JOIN (
+         SELECT c2.id AS conversation_id, MAX(m2.id) AS last_msg_id
+         FROM conversations c2
+         LEFT JOIN conversation_user_settings cus2
+           ON cus2.conversation_id = c2.id AND cus2.user_id = ?
+         JOIN messages m2
+           ON m2.conversation_id = c2.id
+          AND m2.id > COALESCE(cus2.cleared_before_message_id, 0)
+         WHERE c2.farmer_id = ? OR c2.seller_id = ?
+         GROUP BY c2.id
+       ) lm_ref ON lm_ref.conversation_id = c.id
+       LEFT JOIN messages lm ON lm.id = lm_ref.last_msg_id
        WHERE (c.farmer_id = ? OR c.seller_id = ?)
          AND COALESCE(cus.is_deleted, 0) = 0
        ORDER BY COALESCE(lm.created_at, c.last_message_at, c.created_at) DESC, c.id DESC`,
-      [userId, userId, userId, userId, userId]
+      [userId, userId, userId, userId, userId, userId, userId, userId]
     );
 
     const conversations = rows.map((r) => {
