@@ -137,10 +137,14 @@ export const authApi = {
   },
 
   async login(email: string, password: string): Promise<LoginResponse> {
-    const { data } = await apiClient.post<LoginResponse>('/auth/login', {
-      email: email.trim(),
-      password,
-    });
+    const { data } = await apiClient.post<LoginResponse>(
+      '/auth/login',
+      {
+        email: email.trim(),
+        password,
+      },
+      { timeout: 35000 }
+    );
     return data;
   },
 
