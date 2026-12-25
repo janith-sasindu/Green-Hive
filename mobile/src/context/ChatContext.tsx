@@ -36,7 +36,10 @@ interface ChatContextValue {
   activeConversationId: number | null;
   setActiveConversationId: (conversationId: number | null) => void;
   refreshConversations: () => Promise<void>;
-  openConversationWithUser: (otherUserId: number, sellingAdId?: number) => Promise<ChatConversation>;
+  openConversationWithUser: (
+    otherUserId: number,
+    adContextIds?: { sellingAdId?: number; requirementAdId?: number }
+  ) => Promise<ChatConversation>;
   deleteConversation: (conversationId: number) => Promise<void>;
   markConversationRead: (conversationId: number) => Promise<void>;
   joinConversationRoom: (conversationId: number) => void;
@@ -276,8 +279,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
   }, [sessionState, refreshConversations, upsertConversation, markConversationRead]);
 
   const openConversationWithUser = useCallback(
-    async (otherUserId: number, sellingAdId?: number): Promise<ChatConversation> => {
-      const res = await chatApi.openConversation(otherUserId, sellingAdId);
+    async (
+      otherUserId: number,
+      adContextIds?: { sellingAdId?: number; requirementAdId?: number }
+    ): Promise<ChatConversation> => {
+      const res = await chatApi.openConversation(otherUserId, adContextIds);
       upsertConversation(res.conversation);
       return res.conversation;
     },

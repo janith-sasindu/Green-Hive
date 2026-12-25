@@ -1,6 +1,7 @@
 export type ChatParticipantRole = 'farmer' | 'seller';
 
 export interface ChatAdContext {
+  kind?: 'product' | 'requirement';
   id: number;
   title: string;
   category?: string | null;

@@ -54,10 +54,23 @@ function createInMemoryChatDb() {
         image_url: null,
       },
     ],
+    requirementAds: [
+      {
+        id: 701,
+        seller_id: 202,
+        title: 'Red Onions Needed',
+        category: 'Vegetables',
+        target_price_per_kg: 280,
+        quantity_required: 150,
+        unit: 'kg',
+        location: 'Colombo',
+      },
+    ],
   };
 
-  const attachAdFields = (adId: number | null) => {
+  const attachAdFields = (adId: number | null, reqAdId: number | null = null) => {
     const ad = adId ? state.sellingAds.find((a) => a.id === Number(adId)) : null;
+    const reqAd = reqAdId ? state.requirementAds.find((r) => r.id === Number(reqAdId)) : null;
     return {
       ad_id: ad?.id ?? null,
       ad_title: ad?.title ?? null,
@@ -67,6 +80,13 @@ function createInMemoryChatDb() {
       ad_unit: ad?.unit ?? null,
       ad_location: ad?.location ?? null,
       ad_image_url: ad?.image_url ?? null,
+      req_id: reqAd?.id ?? null,
+      req_title: reqAd?.title ?? null,
+      req_category: reqAd?.category ?? null,
+      req_price_per_kg: reqAd?.target_price_per_kg ?? null,
+      req_quantity_required: reqAd?.quantity_required ?? null,
+      req_unit: reqAd?.unit ?? null,
+      req_location: reqAd?.location ?? null,
     };
   };
 
@@ -78,12 +98,22 @@ function createInMemoryChatDb() {
     }
 
     if (n.includes('FROM information_schema.COLUMNS')) {
-      return [[{ TABLE_NAME: 'conversations', COLUMN_NAME: 'selling_ad_id' }, { TABLE_NAME: 'messages', COLUMN_NAME: 'selling_ad_id' }], []];
+      return [[
+        { TABLE_NAME: 'conversations', COLUMN_NAME: 'selling_ad_id' },
+        { TABLE_NAME: 'conversations', COLUMN_NAME: 'requirement_ad_id' },
+        { TABLE_NAME: 'messages', COLUMN_NAME: 'selling_ad_id' },
+        { TABLE_NAME: 'messages', COLUMN_NAME: 'requirement_ad_id' },
+      ], []];
     }
 
     if (n.startsWith('SELECT id FROM selling_ads WHERE id = ? AND farmer_id = ?')) {
       const [adId, farmerId] = params;
       return [state.sellingAds.filter((a) => a.id === Number(adId) && a.farmer_id === Number(farmerId)), []];
+    }
+
+    if (n.startsWith('SELECT id FROM requirement_ads WHERE id = ? AND seller_id = ?')) {
+      const [reqId, sellerId] = params;
+      return [state.requirementAds.filter((r) => r.id === Number(reqId) && r.seller_id === Number(sellerId)), []];
     }
 
     if (n.includes('SELECT id FROM users WHERE id = ? AND role = ?')) {
@@ -162,7 +192,7 @@ function createInMemoryChatDb() {
     }
 
     if (n.startsWith('INSERT INTO conversations (farmer_id, seller_id')) {
-      const [fId, sId, adId] = params;
+      const [fId, sId, adId, reqAdId] = params;
       let existing = state.conversations.find((c) => c.farmer_id === Number(fId) && c.seller_id === Number(sId));
       if (!existing) {
         existing = {
@@ -170,22 +200,37 @@ function createInMemoryChatDb() {
           farmer_id: Number(fId),
           seller_id: Number(sId),
           selling_ad_id: adId ? Number(adId) : null,
+          requirement_ad_id: reqAdId ? Number(reqAdId) : null,
           last_message_preview: null,
           last_message_at: null,
           created_at: new Date(),
           updated_at: new Date(),
         };
         state.conversations.push(existing);
-      } else if (adId) {
-        existing.selling_ad_id = Number(adId);
+      } else {
+        if (adId) existing.selling_ad_id = Number(adId);
+        if (reqAdId) existing.requirement_ad_id = Number(reqAdId);
       }
       return [{ insertId: existing.id }, []];
     }
 
-    if (n.startsWith('UPDATE conversations SET selling_ad_id = ? WHERE id = ?')) {
+    if (n.startsWith('UPDATE conversations SET selling_ad_id = ?')) {
       const [adId, cId] = params;
       const conv = state.conversations.find((c) => c.id === Number(cId));
-      if (conv) conv.selling_ad_id = adId ? Number(adId) : null;
+      if (conv) {
+        conv.selling_ad_id = adId ? Number(adId) : null;
+        conv.requirement_ad_id = null;
+      }
+      return [{ affectedRows: conv ? 1 : 0 }, []];
+    }
+
+    if (n.startsWith('UPDATE conversations SET requirement_ad_id = ?')) {
+      const [reqAdId, cId] = params;
+      const conv = state.conversations.find((c) => c.id === Number(cId));
+      if (conv) {
+        conv.requirement_ad_id = reqAdId ? Number(reqAdId) : null;
+        conv.selling_ad_id = null;
+      }
       return [{ affectedRows: conv ? 1 : 0 }, []];
     }
 
@@ -269,19 +314,20 @@ function createInMemoryChatDb() {
           .filter(
             (m) => m.conversation_id === Number(cId) && m.sender_id === Number(sId) && m.client_message_id === cli
           )
-          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id) })),
+          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) })),
         [],
       ];
     }
 
     if (n.startsWith('INSERT INTO messages')) {
-      const [cId, sId, rId, adId, cli, text, type, att] = params;
+      const [cId, sId, rId, adId, reqAdId, cli, text, type, att] = params;
       const msg = {
         id: state.nextMsgId++,
         conversation_id: Number(cId),
         sender_id: Number(sId),
         receiver_id: Number(rId),
         selling_ad_id: adId ? Number(adId) : null,
+        requirement_ad_id: reqAdId ? Number(reqAdId) : null,
         client_message_id: cli,
         message_text: text,
         message_type: type,
@@ -295,13 +341,19 @@ function createInMemoryChatDb() {
     }
 
     if (n.startsWith('UPDATE conversations SET last_message_preview = ?')) {
-      const [preview, adId, cId] = params;
+      const [preview, adId, , reqAdId, , , , cId] = params;
       const conv = state.conversations.find((c) => c.id === Number(cId));
       if (conv) {
         conv.last_message_preview = preview;
         conv.last_message_at = new Date();
         conv.updated_at = new Date();
-        if (adId) conv.selling_ad_id = Number(adId);
+        if (adId != null) {
+          conv.selling_ad_id = Number(adId);
+          conv.requirement_ad_id = null;
+        } else if (reqAdId != null) {
+          conv.requirement_ad_id = Number(reqAdId);
+          conv.selling_ad_id = null;
+        }
       }
       return [{ affectedRows: conv ? 1 : 0 }, []];
     }
@@ -311,7 +363,7 @@ function createInMemoryChatDb() {
       return [
         state.messages
           .filter((m) => m.id === Number(mId))
-          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id) })),
+          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) })),
         [],
       ];
     }
@@ -327,7 +379,7 @@ function createInMemoryChatDb() {
         .filter((m) => m.conversation_id === cId && m.id > clearedBefore && (!beforeId || m.id < beforeId))
         .sort((a, b) => b.id - a.id)
         .slice(0, limit)
-        .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id) }));
+        .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) }));
       return [filtered, []];
     }
 
@@ -405,7 +457,7 @@ function createInMemoryChatDb() {
             last_msg_sender_id: lm?.sender_id ?? null,
             last_msg_is_read: lm?.is_read ?? null,
             last_msg_created_at: lm?.created_at ?? null,
-            ...attachAdFields(c.selling_ad_id),
+            ...attachAdFields(c.selling_ad_id, c.requirement_ad_id),
             unread_count: unreadCount,
           };
         })
@@ -534,10 +586,16 @@ async function runTests() {
     );
     const conversationId = sellerOpens.json.conversation.id;
 
-    const farmerOpens = await apiCall(baseUrl, 'POST', '/conversations', farmerToken, { otherUserId: 202 });
+    const farmerOpens = await apiCall(baseUrl, 'POST', '/conversations', farmerToken, {
+      otherUserId: 202,
+      requirementAdId: 701,
+    });
     check(
-      'Farmer opening chat from Seller Requirement reuses the exact same conversationId',
-      farmerOpens.status === 200 && farmerOpens.json.conversation?.id === conversationId,
+      'Farmer opening chat from Seller Requirement reuses the exact same conversationId with requirement adContext',
+      farmerOpens.status === 200 &&
+        farmerOpens.json.conversation?.id === conversationId &&
+        farmerOpens.json.conversation?.adContext?.kind === 'requirement' &&
+        farmerOpens.json.conversation?.adContext?.title === 'Red Onions Needed',
       farmerOpens.json
     );
 

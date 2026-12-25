@@ -55,6 +55,7 @@ export const ProductDetailScreen = () => {
       contextLabel: product.productName,
       adId: product.id,
       adPreview: {
+        kind: 'product',
         id: product.id,
         title: product.productName,
         category: product.category,

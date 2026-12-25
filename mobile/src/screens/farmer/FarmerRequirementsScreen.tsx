@@ -258,6 +258,18 @@ export const FarmerRequirementsScreen = ({
                         participantAvatarUrl: req.buyerAvatarUri ?? null,
                         participantRole: "seller",
                         contextLabel: req.cropName,
+                        requirementAdId: req.rawId,
+                        adPreview: {
+                          kind: "requirement",
+                          id: req.rawId,
+                          title: req.cropName,
+                          category: req.category,
+                          pricePerKg: req.targetPriceValue,
+                          quantityAvailable: req.quantityValue,
+                          unit: req.unit || "kg",
+                          location: req.location,
+                          imageUrl: null,
+                        },
                       })
                     }
                     activeOpacity={0.8}
