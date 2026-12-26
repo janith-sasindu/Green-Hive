@@ -423,7 +423,7 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark, orders }: FarmerOrder
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         <Text style={{ color: t.sectionLabel }} className="text-xs font-bold uppercase tracking-wider mb-3">
-          Order History & Tracking (Tap to view progress)
+          Order History & Tracking
         </Text>
         {!orders.length && <Text style={{ color: t.subText }}>No orders yet.</Text>}
         {orders.map((order) => {
@@ -431,11 +431,9 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark, orders }: FarmerOrder
           const imageUri = resolveProductImage(order.image_url);
 
           return (
-            <TouchableOpacity
+            <View
               key={order.order_code}
-              activeOpacity={0.75}
-              onPress={() => setSelectedOrder(order)}
-              className="mb-3.5 rounded-2xl p-3.5 flex-row items-center"
+              className="mb-3.5 rounded-2xl p-3.5"
               style={{
                 backgroundColor: t.cardBg,
                 borderWidth: 1,
@@ -447,31 +445,50 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark, orders }: FarmerOrder
                 shadowOffset: { width: 0, height: 2 },
               }}
             >
-              {imageUri ? (
-                <Image source={{ uri: imageUri }} className="h-14 w-14 rounded-xl" resizeMode="cover" />
-              ) : (
-                <View style={{ backgroundColor: t.badgeBg }} className="h-14 w-14 rounded-xl items-center justify-center">
-                  <Ionicons name="cube-outline" size={24} color={t.badgeText} />
+              <View className="flex-row items-center">
+                {imageUri ? (
+                  <Image source={{ uri: imageUri }} className="h-14 w-14 rounded-xl" resizeMode="cover" />
+                ) : (
+                  <View style={{ backgroundColor: t.badgeBg }} className="h-14 w-14 rounded-xl items-center justify-center">
+                    <Ionicons name="cube-outline" size={24} color={t.badgeText} />
+                  </View>
+                )}
+                <View className="flex-1 ml-3 mr-2">
+                  <Text style={{ color: t.titleText }} className="text-[16px] font-bold" numberOfLines={1}>{order.product_name}</Text>
+                  <Text style={{ color: t.subText }} className="text-[12px] mt-1" numberOfLines={1}>{order.buyer}</Text>
+                  <Text style={{ color: t.subText }} className="text-[12px] mt-0.5">{order.quantity} kg</Text>
+                  <Text style={{ color: t.idText }} className="text-[11px] mt-0.5">{order.order_code}</Text>
                 </View>
-              )}
-              <View className="flex-1 ml-3 mr-2">
-                <Text style={{ color: t.titleText }} className="text-[16px] font-bold" numberOfLines={1}>{order.product_name}</Text>
-                <Text style={{ color: t.subText }} className="text-[12px] mt-1" numberOfLines={1}>{order.buyer} </Text>
-                <Text style={{ color: t.subText }} className="text-[12px] mt-1">{order.quantity} kg</Text>
+                <View className="items-end self-start py-0.5">
+                  <View className="flex-row items-center rounded-full px-3 py-1" style={{ backgroundColor: badge.bg }}>
+                    <View className="h-2 w-2 rounded-full mr-1.5" style={{ backgroundColor: badge.color }} />
+                    <Text className="text-[12px] font-semibold" style={{ color: badge.color }}>{badge.label}</Text>
+                  </View>
+                </View>
+              </View>
 
-                <Text style={{ color: t.idText }} className="text-[11px] mt-1">{order.order_code}</Text>
-              </View>
-              <View className="items-end justify-between self-stretch py-0.5">
-                <View className="flex-row items-center rounded-full px-3 py-1" style={{ backgroundColor: badge.bg }}>
-                  <View className="h-2 w-2 rounded-full mr-1.5" style={{ backgroundColor: badge.color }} />
-                  <Text className="text-[12px] font-semibold" style={{ color: badge.color }}>{badge.label}</Text>
+              {/* Bottom Row: Total Amount Label + More Details Button */}
+              <View
+                className="mt-3 pt-2.5 flex-row items-center justify-between"
+                style={{ borderTopWidth: 1, borderTopColor: t.divider }}
+              >
+                <View>
+                  <Text style={{ color: t.subText }} className="text-[11px]">Total Amount</Text>
+                  <Text className="text-[14px] font-bold text-[#16A34A]">
+                    Rs. {Number(order.total_amount).toLocaleString()}
+                  </Text>
                 </View>
-                <View className="flex-row items-center mt-1">
-                  <Text className="text-[13px] font-bold text-[#16A34A] mr-1">Rs. {Number(order.total_amount).toLocaleString()}</Text>
-                  <Ionicons name="chevron-forward" size={14} color={t.idText} />
-                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setSelectedOrder(order)}
+                  className="bg-[#166534] px-3.5 py-2 rounded-xl flex-row items-center"
+                >
+                  <Text className="text-xs font-bold text-white mr-1">More Details</Text>
+                  <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+                </TouchableOpacity>
               </View>
-            </TouchableOpacity>
+            </View>
           );
         })}
       </ScrollView>
