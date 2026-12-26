@@ -5,6 +5,7 @@ import {
   View,
   Text,
   Image,
+  Linking,
   TouchableOpacity,
   StatusBar,
   Modal,
@@ -508,6 +509,18 @@ export const TransporterActiveJobScreen: React.FC<
               <Text className="text-[11.5px] sm:text-xs text-[#6B7280] dark:text-slate-400 font-normal mt-0.5">
                 {currentJob.pickup}
               </Text>
+              {currentJob.farmerPhone ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => void Linking.openURL(`tel:${currentJob.farmerPhone.replace(/\s+/g, "")}`)}
+                  className="mt-2 flex-row items-center self-start rounded-xl bg-white dark:bg-slate-800 px-2.5 py-1 border border-[#BBF7D0] dark:border-emerald-800"
+                >
+                  <Ionicons name="call-outline" size={13} color="#16A34A" />
+                  <Text className="ml-1.5 text-xs font-semibold text-[#15803D] dark:text-emerald-300">
+                    {currentJob.farmerPhone}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* Sub-Card: Seller / Delivery */}
@@ -524,6 +537,18 @@ export const TransporterActiveJobScreen: React.FC<
               <Text className="text-[11.5px] sm:text-xs text-[#6B7280] dark:text-slate-400 font-normal mt-0.5">
                 {currentJob.dropoff}
               </Text>
+              {currentJob.sellerPhone ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => void Linking.openURL(`tel:${currentJob.sellerPhone!.replace(/\s+/g, "")}`)}
+                  className="mt-2 flex-row items-center self-start rounded-xl bg-white dark:bg-slate-800 px-2.5 py-1 border border-[#BFDBFE] dark:border-blue-800"
+                >
+                  <Ionicons name="call-outline" size={13} color="#2563EB" />
+                  <Text className="ml-1.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
+                    {currentJob.sellerPhone}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* Sub-Card: Pickup Proof Photo */}

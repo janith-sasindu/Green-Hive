@@ -262,7 +262,8 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
        FROM transport_jobs tj
        JOIN orders o ON tj.order_id = o.id
        LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -290,6 +291,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 farmerName: row.farmer_name || '',
                 farmerPhone: row.farmer_phone || '',
                 sellerName: row.seller_name || '',
+                sellerPhone: row.seller_phone || '',
                 pickupDate: activeSchedule.combinedStr,
             };
         }
@@ -308,7 +310,8 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
        FROM transport_jobs tj
        LEFT JOIN orders o ON tj.order_id = o.id
        LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -337,6 +340,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 farmerName: row.farmer_name || '',
                 farmerPhone: row.farmer_phone || '',
                 sellerName: row.seller_name || '',
+                sellerPhone: row.seller_phone || '',
                 specialInstructions: 'Handle with care. Keep covered during transport.',
             };
         });
@@ -734,7 +738,8 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_jobs tj
       JOIN orders o ON tj.order_id = o.id
       LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -804,6 +809,7 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
         sellerName: row.seller_name || '',
+        sellerPhone: row.seller_phone || '',
         specialInstructions: 'Handle with care. Keep covered during transport.',
         farmerRating: 0,
         urgent: DEFAULT_JOB_METADATA.urgent,
@@ -1066,7 +1072,8 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_offers tof
       JOIN transport_jobs tj ON tof.job_id = tj.id
       JOIN orders o ON tj.order_id = o.id
@@ -1113,6 +1120,7 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         submittedDate,
         status: row.offer_status,
         sellerName: row.seller_name || '',
+        sellerPhone: row.seller_phone || '',
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
         pickupLocation: row.pickup_location,
@@ -1240,7 +1248,8 @@ export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) =
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_offers tof
       JOIN transport_jobs tj ON tof.job_id = tj.id
       JOIN orders o ON tj.order_id = o.id

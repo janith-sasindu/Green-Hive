@@ -6,6 +6,7 @@ import {
   View,
   Text,
   Image,
+  Linking,
   TouchableOpacity,
   StatusBar,
   Modal,
@@ -969,6 +970,19 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                     {activeJob.dropoff}
                   </Text>
                 </View>
+                {activeJob.sellerPhone ? (
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => void Linking.openURL(`tel:${activeJob.sellerPhone!.replace(/\s+/g, "")}`)}
+                    className="flex-row items-center self-start rounded-xl bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 mt-0.5"
+                  >
+                    <Ionicons name="call-outline" size={13} color="#2563EB" />
+                    <Text className="ml-1.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
+                      Seller: {activeJob.sellerName ? `${activeJob.sellerName} · ` : ""}
+                      {activeJob.sellerPhone}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
 
               {/* Action Buttons Row */}
@@ -1758,6 +1772,18 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                   <Text className="text-xs text-gray-600 dark:text-slate-300">
                     🛣️ <Text className="font-bold text-gray-800 dark:text-white">{HOME_ACTIVE_JOB_MODAL.distancePrefix}</Text> {activeJob.distance}
                   </Text>
+                  {activeJob.sellerPhone ? (
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => void Linking.openURL(`tel:${activeJob.sellerPhone!.replace(/\s+/g, "")}`)}
+                      className="flex-row items-center self-start rounded-xl bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1.5 mt-1"
+                    >
+                      <Ionicons name="call-outline" size={13} color="#2563EB" />
+                      <Text className="ml-1.5 text-xs font-semibold text-[#1D4ED8] dark:text-blue-300">
+                        Seller{activeJob.sellerName ? ` (${activeJob.sellerName})` : ""}: {activeJob.sellerPhone}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
               </View>
 

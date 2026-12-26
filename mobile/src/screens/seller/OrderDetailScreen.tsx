@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
@@ -168,6 +168,7 @@ export const OrderDetailScreen = () => {
         )
       : undefined;
   const job = transportJobs.find((item) => item.id === order.transportJobId);
+  const assignedOffer = job?.offers.find((offer) => offer.status === 'ACCEPTED');
   const transporterName = job ? getAssignedTransporterName(job) : undefined;
   const releaseAmount = order.totalProductAmount;
   const releaseRecipient = order.farmer.name;
@@ -276,6 +277,32 @@ export const OrderDetailScreen = () => {
                 Transportation · Job #{job.jobNumber}
               </Text>
               <RouteSummary pickup={job.pickupLocation} delivery={job.deliveryLocation} />
+              {assignedOffer && (
+                <View className="mt-3 rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+                  <Text className={`text-xs font-semibold ${ink.faint}`}>Assigned transporter</Text>
+                  <View className="mt-1 flex-row items-center justify-between">
+                    <Text className={`text-sm font-bold ${ink.strong}`} numberOfLines={1}>
+                      {assignedOffer.transporter.name}
+                    </Text>
+                    {assignedOffer.transporter.phone ? (
+                      <TouchableOpacity
+                        onPress={() =>
+                          void Linking.openURL(
+                            `tel:${assignedOffer.transporter.phone!.replace(/\s+/g, '')}`,
+                          )
+                        }
+                        activeOpacity={0.75}
+                        className="flex-row items-center rounded-lg bg-emerald-50 px-2.5 py-1 dark:bg-emerald-950/40"
+                      >
+                        <Feather name="phone" size={12} color="#15803d" />
+                        <Text className="ml-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          {assignedOffer.transporter.phone}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+              )}
               <View className="mt-3 flex-row items-center justify-between">
                 <View className="flex-row items-center">
                   <Feather name="clock" size={13} color={theme.iconMuted} />

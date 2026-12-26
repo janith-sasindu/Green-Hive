@@ -150,7 +150,7 @@ async function buildState(sellerId: number) {
   const jobs = jobRows as Row[];
   const jobIds = jobs.map((j) => j.id);
   const [offerRows] = await pool.query(
-    `SELECT t.*, u.name AS transporter_name,
+    `SELECT t.*, u.name AS transporter_name, u.phone AS transporter_phone,
             COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 0) AS rating
      FROM transport_offers t
      LEFT JOIN users u ON u.id = t.transporter_id
@@ -160,7 +160,7 @@ async function buildState(sellerId: number) {
   ).catch(async () => {
     // transporter_profiles layout differs between environments; fall back to the user row only
     return pool.query(
-      `SELECT t.*, u.name AS transporter_name, '' AS vehicle, 5 AS rating
+      `SELECT t.*, u.name AS transporter_name, u.phone AS transporter_phone, '' AS vehicle, 5 AS rating
        FROM transport_offers t LEFT JOIN users u ON u.id = t.transporter_id
        WHERE t.job_id IN (?) ORDER BY t.created_at ASC, t.id ASC`,
       [jobIds.length ? jobIds : [0]],
@@ -224,6 +224,7 @@ async function buildState(sellerId: number) {
         transporter: {
           id: t.transporter_id,
           name: t.transporter_name ?? 'Transporter',
+          phone: t.transporter_phone || undefined,
           vehicle: t.vehicle || 'Vehicle on request',
           rating: num(t.rating),
           completedJobs: 0,

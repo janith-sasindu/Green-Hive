@@ -42,6 +42,7 @@ export interface ActiveTransportJob {
     farmerPhone: string;
     pickupDate: string;
     sellerName?: string;
+    sellerPhone?: string;
     specialInstructions?: string;
     proofPhotoUri?: string;
     pickupTimestamp?: string;
@@ -70,6 +71,7 @@ export interface AvailableTransportJob {
     farmerName?: string;
     farmerPhone?: string;
     sellerName?: string;
+    sellerPhone?: string;
     specialInstructions?: string;
 }
 
@@ -85,6 +87,7 @@ export interface TransportOffer {
     notes?: string;
     submittedDate?: string;
     sellerName?: string;
+    sellerPhone?: string;
     pickupLocation?: string;
     dropoffLocation?: string;
     distance?: string;
