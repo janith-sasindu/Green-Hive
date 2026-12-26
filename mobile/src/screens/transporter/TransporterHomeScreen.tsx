@@ -959,13 +959,11 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                   </Text>
                 </View>
                 {/* Dropoff */}
-                <View className="flex-row items-center">
-                  <View className="h-2 w-2 rounded-full bg-[#EF4444] mr-2" />
+                <View className="flex-row items-start">
+                  <View className="h-2 w-2 rounded-full bg-[#EF4444] mr-2 mt-1.5" />
                   <Text
                     className={`font-medium text-[#4B5563] dark:text-slate-300 flex-1 ${isSmallDevice ? "text-[11.5px]" : "text-[12.5px]"
                       }`}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
                   >
                     {activeJob.dropoff}
                   </Text>

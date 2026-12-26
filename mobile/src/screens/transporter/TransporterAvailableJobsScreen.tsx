@@ -481,13 +481,11 @@ export const TransporterAvailableJobsScreen = ({
                 </View>
 
                 {/* Dropoff location row (red dot) */}
-                <View className="flex-row items-center">
-                  <View className="w-5 items-center justify-center mr-2">
+                <View className="flex-row items-start">
+                  <View className="w-5 items-center justify-center mr-2 mt-1">
                     <View className="h-2 w-2 rounded-full bg-[#EF4444]" />
                   </View>
                   <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
                     className={`font-medium text-gray-600 dark:text-slate-300 flex-1 ${
                       isSmallDevice ? "text-[11.5px]" : "text-xs"
                     }`}
@@ -786,7 +784,6 @@ export const TransporterAvailableJobsScreen = ({
                         </Text>
                       </View>
                       <Text
-                        numberOfLines={2}
                         className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-slate-100 mt-1 sm:mt-1.5 leading-snug"
                       >
                         {getDeliveryAddress(selectedJob)}
