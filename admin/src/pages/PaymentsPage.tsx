@@ -7,9 +7,19 @@ import {
   Loader2,
   RefreshCw,
   AlertCircle,
-  ArrowRight,
 } from 'lucide-react';
 import { getPayments, releasePayment, refundStripe } from '../services/api';
+
+type Checkout = {
+  id: string; intent_id: string | null; payment_id: number | null;
+  status: string; amount_minor: number; created_at: string;
+};
+type Payment = {
+  id: number | string; amount: number | string; checkout?: Checkout;
+  tx_code?: string; order_code?: string; product_name?: string; payment_type?: string;
+  payer_name?: string; payee_name?: string; held_at?: string; released_at?: string;
+};
+const formatAmount = (amount: Payment['amount']) => 'Rs. ' + Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export default function PaymentsPage() {
   const [loading, setLoading] = useState(true);
@@ -22,12 +32,9 @@ export default function PaymentsPage() {
     totalTransactionsCount: 0,
   });
 
-  const [checkouts, setCheckouts] = useState<Array<{
-    id: string; intent_id: string | null; resource_key: string; status: string;
-    order_id: number | null; amount_minor: number; failure_reason: string | null;
-  }>>([]);
-  const [holdingPayments, setHoldingPayments] = useState<any[]>([]);
-  const [completedPayments, setCompletedPayments] = useState<any[]>([]);
+  const [refundedPayments, setRefundedPayments] = useState<Payment[]>([]);
+  const [holdingPayments, setHoldingPayments] = useState<Payment[]>([]);
+  const [completedPayments, setCompletedPayments] = useState<Payment[]>([]);
 
   // 1. Fetch live payments from backend
   const fetchPayments = async () => {
@@ -37,10 +44,17 @@ export default function PaymentsPage() {
       const res = await getPayments();
 
       if (res.data.success) {
-        setCheckouts(res.data.checkouts || []);
+        const checkouts: Checkout[] = res.data.checkouts || [];
+        const byPayment = new Map(checkouts.map(c => [c.payment_id, c]));
+        const attach = (payments: Payment[] = []) => payments.map(p => ({
+          ...p, checkout: byPayment.get(Number(p.id)),
+        }));
         setSummary(res.data.summary);
-        setHoldingPayments(res.data.holdingPayments || []);
-        setCompletedPayments(res.data.completedPayments || []);
+        setHoldingPayments(attach(res.data.holdingPayments));
+        setCompletedPayments(attach(res.data.completedPayments));
+        const unmatched = checkouts.filter(c => !c.payment_id && c.status.startsWith('refund'))
+          .map(checkout => ({ id: checkout.id, amount: checkout.amount_minor / 100, held_at: checkout.created_at, checkout }));
+        setRefundedPayments([...attach(res.data.refundedPayments), ...unmatched]);
       }
     } catch (err: any) {
       console.error('Error fetching payments:', err);
@@ -56,7 +70,18 @@ export default function PaymentsPage() {
     fetchPayments();
   }, []);
 
-  // 2. Real Backend Action: Release Escrow Payment to Farmer
+  const handleRefund = async (id: string, amount: Payment['amount']) => {
+    if (!window.confirm('Refund the full ' + formatAmount(amount) + ' to the original test card? Delivery and inventory will stay unchanged.')) return;
+    setActionLoading(id);
+    try {
+      await refundStripe(id);
+      await fetchPayments();
+    } catch {
+      setErrorMessage('Refund could not be verified. Refresh before trying again.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
   const handleRelease = async (paymentId: number | string) => {
     if (!window.confirm('Are you sure you want to mark this payment as settled?')) {
       return;
@@ -80,13 +105,14 @@ export default function PaymentsPage() {
       {/* Top Header Sync Status & Refresh */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <span title="Settlement is simulated. No payouts are sent." className="rounded-full px-2 py-1 text-xs bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">Test mode</span>
           {loading ? (
             <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Syncing payment records from database...
             </span>
           ) : (
-            <span>🟢 Payment records connected</span>
+            <span>Payment records connected</span>
           )}
         </div>
 
@@ -108,40 +134,6 @@ export default function PaymentsPage() {
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-        <h3 className="font-bold text-slate-800 dark:text-white">Stripe sandbox</h3>
-        <p className="text-sm text-slate-500 mt-1">Latest 100 checkouts. Settlement is simulated. No payouts are sent.</p>
-        <div className="overflow-auto max-h-80 mt-4">
-          <table className="w-full text-left text-sm text-slate-700 dark:text-slate-200">
-            <thead><tr>{['Payment intent', 'For', 'Amount', 'Status', ''].map(label =>
-              <th className="p-2" key={label}>{label}</th>)}</tr></thead>
-            <tbody>{checkouts.map(item => (
-              <tr key={item.id} className="border-t border-slate-100 dark:border-slate-800">
-                <td className="p-2 font-mono text-xs">{item.intent_id || 'Creating intent'}</td>
-                <td className="p-2">{item.resource_key}{item.order_id && ' ? Order ' + item.order_id}</td>
-                <td className="p-2 whitespace-nowrap">Rs. {(item.amount_minor / 100).toFixed(2)}</td>
-                <td className="p-2 capitalize">{item.status.replace(/_/g, ' ')}
-                  {item.failure_reason && <div className="text-xs text-rose-600">{item.failure_reason}</div>}</td>
-                <td className="p-2">{['paid', 'refund_required'].includes(item.status) &&
-                  <button className="text-rose-600 font-semibold disabled:opacity-50" disabled={actionLoading !== null}
-                    onClick={async () => {
-                      if (!window.confirm('Refund the full Stripe sandbox payment? This does not undo delivery or restock products.')) return;
-                      setActionLoading(item.id);
-                      try {
-                        await refundStripe(item.id);
-                        await fetchPayments();
-                      } catch {
-                        setErrorMessage('Refund could not be verified. Refresh before trying again.');
-                      } finally {
-                        setActionLoading(null);
-                      }
-                    }}>Refund</button>}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-          {!checkouts.length && !loading && <p className="p-2 text-slate-500">No sandbox checkouts yet.</p>}
-        </div>
-      </section>
 
       {/* 1. Top 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -186,157 +178,80 @@ export default function PaymentsPage() {
         </div>
       </div>
 
-      {/* 2. Pending Order Payments */}
-      <div className="space-y-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="w-1.5 h-5 rounded-full bg-amber-500"></span>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white">Pending Order Payments</h3>
-            <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60">
-              {holdingPayments.length}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Order and transport payments recorded in the system awaiting delivery confirmation.
-          </p>
-        </div>
-
-        {/* Pending Cards List */}
-        <div className="space-y-3">
-          {holdingPayments.length === 0 && !loading ? (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200/90 dark:border-slate-800">
-              <p className="text-slate-400 text-sm">No pending order payments right now.</p>
-            </div>
-          ) : (
-            holdingPayments.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-md shadow-slate-200/50 dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all"
-              >
-                {/* Left: Shield Icon & Route Info */}
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <Shield className="w-5 h-5" />
-                  </div>
-
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-slate-800 dark:text-white text-sm sm:text-base capitalize">
-                        {item.product_name || item.payment_type?.replace('_', ' ')}
-                      </h4>
-                      <span className="text-xs font-mono text-slate-400">{item.tx_code}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
-                        {item.order_code}
-                      </span>
+      {[
+        { title: 'Pending Order Payments', items: holdingPayments, pending: true },
+        { title: 'Completed Settlements', items: completedPayments, pending: false },
+        { title: 'Refunds', items: refundedPayments, pending: false },
+      ].map(({ title, items, pending }) => {
+        if (title === 'Refunds' && !items.length) return null;
+        const Icon = pending ? Shield : title === 'Refunds' ? CreditCard : CheckCircle2;
+        const tone = pending ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+          : title === 'Refunds' ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300';
+        return (
+          <section key={title} className="space-y-3">
+            <h3 className="flex items-center gap-2 font-bold text-slate-800 dark:text-white">
+              {title}
+              <span className={'rounded-full px-2.5 py-1 text-xs ' + tone}>{items.length}</span>
+            </h3>
+            {!loading && !items.length && <p className="text-sm text-slate-500">No transactions in this section.</p>}
+            {items.map(item => {
+              const checkout = item.checkout;
+              const paymentStatus = checkout?.status.replace(/_/g, ' ') || 'Recorded';
+              const canRefund = checkout && ['paid', 'refund_required'].includes(checkout.status);
+              const date = item.released_at || item.held_at;
+              return (
+                <article key={item.id} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-4">
+                    <div className={'hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:flex ' + tone}>
+                      <Icon className="h-5 w-5" />
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                      Payer: <span className="text-slate-800 dark:text-white font-semibold">{item.payer_name}</span> 
-                      {' → '} 
-                      Payee: <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{item.payee_name}</span>
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      Recorded {item.held_at ? new Date(item.held_at).toLocaleDateString() : 'N/A'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Right: Amount & Mark Settled Button */}
-                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-3 shrink-0">
-                  <div className="text-left sm:text-right">
-                    <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/50 mb-1">
-                      {item.status === 'Held in Escrow' ? 'Pending Settlement' : item.status}
-                    </span>
-                    <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                      Rs. {Number(item.amount).toLocaleString()}
-                    </p>
-                  </div>
-
-                  {/* Real Backend Button */}
-                  <button
-                    onClick={() => handleRelease(item.id)}
-                    disabled={actionLoading === item.id}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold shadow-sm transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    {actionLoading === item.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    )}
-                    <span>Mark Settled</span>
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-
-      {/* 3. Completed Sales */}
-      <div className="space-y-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <span className="w-1.5 h-5 rounded-full bg-emerald-600"></span>
-            <h3 className="text-base font-bold text-slate-800 dark:text-white">Completed Settlements</h3>
-            <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60">
-              {completedPayments.length}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Order payments settled — delivery conditions verified.
-          </p>
-        </div>
-
-        {/* Completed Cards List */}
-        <div className="space-y-3">
-          {completedPayments.length === 0 && !loading ? (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 text-center border border-slate-200/90 dark:border-slate-800">
-              <p className="text-slate-400 text-sm">No completed transactions yet.</p>
-            </div>
-          ) : (
-            completedPayments.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-md shadow-slate-200/50 dark:shadow-none flex items-center justify-between gap-4 transition-all"
-              >
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-slate-800 dark:text-white text-sm sm:text-base capitalize">
-                        {item.product_name || item.payment_type?.replace('_', ' ')}
-                      </h4>
-                      <span className="text-xs font-mono text-slate-400">{item.tx_code}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
-                        {item.order_code}
-                      </span>
+                    <div className="min-w-0 space-y-2 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-base font-bold text-slate-800 dark:text-white">
+                          {item.payment_type === 'transport_fee' && 'Transport · '}{item.product_name || 'Checkout refund'}
+                        </h4>
+                        <span className="font-mono">{item.tx_code}</span>
+                        {item.order_code && <span className="rounded-full bg-slate-100 px-2 py-1 font-mono dark:bg-slate-800">{item.order_code}</span>}
+                      </div>
+                      {item.payer_name && <p className="font-medium text-slate-700 dark:text-slate-200">
+                        {item.payer_name} → {item.payee_name}
+                      </p>}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1"><CreditCard size={14} />{checkout ? 'Stripe' : 'Manual'}</span>
+                        <span className={'rounded-full px-2 py-0.5 font-semibold capitalize ' + (paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700')}>{paymentStatus}</span>
+                        {date && <span>{item.released_at ? 'Settled' : 'Recorded'} {new Date(date).toLocaleDateString()}</span>}
+                      </div>
+                      {checkout?.intent_id && <details>
+                        <summary className="cursor-pointer font-medium text-emerald-700 dark:text-emerald-400">Transaction details</summary>
+                        <div className="mt-2">Payment intent <code className="break-all select-all">{checkout.intent_id}</code></div>
+                      </details>}
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                      Payer: <span className="font-semibold text-slate-800 dark:text-white">{item.payer_name}</span> 
-                      {' → '} 
-                      Payee: <span className="font-semibold text-emerald-700 dark:text-emerald-400">{item.payee_name}</span>
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      Completed {item.released_at ? new Date(item.released_at).toLocaleDateString() : 'N/A'}
-                    </p>
                   </div>
-                </div>
-
-                <div className="text-right shrink-0 space-y-1">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50">
-                    {item.status === 'Released' ? 'Settled' : item.status}
-                  </span>
-                  <p className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                    Rs. {Number(item.amount).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end">
+                    {title !== 'Refunds' && <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + tone}>
+                      {pending ? 'Pending Settlement' : 'Settled'}
+                    </span>}
+                    <strong className="text-lg text-slate-900 dark:text-white">{formatAmount(item.amount)}</strong>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canRefund && <button disabled={actionLoading !== null || loading}
+                        onClick={() => handleRefund(checkout.id, item.amount)}
+                        className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50">
+                        {actionLoading === checkout.id ? 'Refunding…' : 'Refund'}
+                      </button>}
+                      {pending && (!checkout || checkout.status === 'paid') && <button
+                        disabled={actionLoading !== null || loading} onClick={() => handleRelease(item.id)}
+                        className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                        {actionLoading === item.id ? 'Saving…' : 'Mark Settled'}
+                      </button>}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        );
+      })}
     </div>
   );
 }
