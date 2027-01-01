@@ -266,7 +266,8 @@ function createInMemoryChatDb() {
       const clearedBefore = Number(params[1]);
       const hasBefore = n.includes('AND id < ?');
       const beforeId = hasBefore ? Number(params[2]) : null;
-      const limit = Number(params[hasBefore ? 3 : 2]);
+      const limitMatch = /LIMIT (\d+)/.exec(n);
+      const limit = limitMatch ? Number(limitMatch[1]) : Number(params[hasBefore ? 3 : 2]);
       const filtered = state.messages
         .filter((m) => m.conversation_id === cId && m.id > clearedBefore && (!beforeId || m.id < beforeId))
         .sort((a, b) => b.id - a.id)
@@ -304,7 +305,7 @@ function createInMemoryChatDb() {
 
     if (n.includes('FROM conversations c JOIN users other')) {
       const userId = Number(params[0]);
-      const singleConvId = n.includes('WHERE c.id = ?') ? Number(params[3]) : null;
+      const singleConvId = n.includes('WHERE c.id = ?') ? Number(params[4]) : null;
 
       const list = state.conversations
         .filter((c) => {

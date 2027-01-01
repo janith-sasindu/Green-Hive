@@ -70,9 +70,15 @@ router.get('/dashboard', async (req: MarketplaceRequest, res, next) => {
         FROM orders o
         JOIN users u ON u.id = o.seller_id
         LEFT JOIN selling_ads a ON a.id = o.selling_ad_id
-        LEFT JOIN transport_jobs j ON j.id = (
-          SELECT tj.id FROM transport_jobs tj WHERE tj.order_id = o.id ORDER BY tj.id DESC LIMIT 1
-        )
+        LEFT JOIN (
+          SELECT tj1.id, tj1.order_id, tj1.status, tj1.pickup_location, tj1.drop_location, tj1.fee, tj1.transporter_id
+          FROM transport_jobs tj1
+          INNER JOIN (
+            SELECT order_id, MAX(id) AS max_id
+            FROM transport_jobs
+            GROUP BY order_id
+          ) tj_latest ON tj_latest.max_id = tj1.id
+        ) j ON j.order_id = o.id
         LEFT JOIN users tu ON tu.id = j.transporter_id
         WHERE o.farmer_id = ? ORDER BY o.created_at DESC`, [id]),
       pool.execute('SELECT id, title, message, type, is_read, icon_emoji, order_id, created_at FROM farmer_notifications WHERE farmer_id = ? ORDER BY id DESC LIMIT 30', [id]),
