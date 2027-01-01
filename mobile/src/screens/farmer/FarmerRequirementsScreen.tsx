@@ -230,26 +230,29 @@ export const FarmerRequirementsScreen = ({
               </View>
 
               {/* Card Body */}
-              <View className="flex-row justify-between items-center mt-3 pt-1">
-                <View className="flex-1 mr-3">
+              <View className="mt-3 pt-1">
+                <View>
                   <Text style={{ color: t.subText }} className="text-[12px]">
                     Required:{" "}
                     <Text style={{ color: t.valueText }} className="font-semibold text-[12px]">
                       {req.requiredQuantity}
                     </Text>
                   </Text>
-                  <Text style={{ color: t.subText }} className="text-[12px] mt-0.5">
+                  <Text style={{ color: t.subText }} className="text-[12px] mt-1">
                     📍 {req.location} · ⏰ {req.deadline}
                   </Text>
                   {hasOffered && (
-                    <Text className="text-xs text-[#16A34A] font-semibold mt-1">
+                    <Text className="text-xs text-[#16A34A] font-semibold mt-1.5">
                       ✅ Your offer: {req.offeredQuantityKg} kg @ Rs. {req.offeredPricePerKg}/kg
                     </Text>
                   )}
                 </View>
 
-                {/* Action Buttons */}
-                <View className="flex-row items-center gap-2">
+                {/* Action Buttons at bottom of card */}
+                <View
+                  className="flex-row items-center justify-end gap-2.5 mt-3 pt-3"
+                  style={{ borderTopWidth: 1, borderTopColor: t.innerDivider }}
+                >
                   <TouchableOpacity
                     onPress={() =>
                       navigation.navigate("Chat", {
@@ -261,14 +264,14 @@ export const FarmerRequirementsScreen = ({
                       })
                     }
                     activeOpacity={0.8}
-                    className="border border-[#166534] bg-[#F0FDF4] px-3 py-2 rounded-xl flex-row items-center"
+                    className="border border-[#166534] bg-[#F0FDF4] px-3.5 py-2 rounded-xl flex-row items-center"
                   >
-                    <Ionicons name="chatbubble-ellipses-outline" size={13} color="#166534" />
-                    <Text className="text-xs font-bold text-[#166534] ml-1">Message Seller</Text>
+                    <Ionicons name="chatbubble-ellipses-outline" size={14} color="#166534" />
+                    <Text className="text-xs font-bold text-[#166534] ml-1.5">Message Seller</Text>
                   </TouchableOpacity>
 
                   {hasOffered ? (
-                    <View className="bg-[#E8F8EE] border border-[#A7F3D0] px-3 py-1.5 rounded-xl flex-row items-center">
+                    <View className="bg-[#E8F8EE] border border-[#A7F3D0] px-3.5 py-2 rounded-xl flex-row items-center">
                       <Ionicons name="checkmark-circle" size={14} color="#166534" />
                       <Text className="text-xs font-bold text-[#166534] ml-1">Submitted</Text>
                     </View>
@@ -278,8 +281,8 @@ export const FarmerRequirementsScreen = ({
                       activeOpacity={0.8}
                       className="bg-[#166534] px-4 py-2 rounded-xl flex-row items-center"
                     >
-                      <Ionicons name="send-outline" size={13} color="#FFFFFF" className="mr-1" />
-                      <Text className="text-xs font-bold text-white ml-1">Fulfill</Text>
+                      <Ionicons name="send-outline" size={13} color="#FFFFFF" />
+                      <Text className="text-xs font-bold text-white ml-1.5">Fulfill</Text>
                     </TouchableOpacity>
                   )}
                 </View>
