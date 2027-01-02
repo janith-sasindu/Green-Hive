@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS requirement_ads (
   quantity_required DECIMAL(10, 2) NOT NULL,
   unit VARCHAR(20) DEFAULT 'kg',
   location VARCHAR(150) NOT NULL,
+  delivery_method ENUM('SELF_PICKUP','TRANSPORTATION') DEFAULT NULL,
   deadline VARCHAR(100) DEFAULT NULL,
   description TEXT DEFAULT NULL,
   status ENUM('active', 'fulfilled', 'cancelled') DEFAULT 'active',

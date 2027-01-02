@@ -10,22 +10,22 @@ const FAQS = [
   {
     question: 'How do Green Hive order payments work?',
     answer:
-      'Green Hive records your order total and tracks delivery milestones in the app. Payments are settled directly between buyer, farmer, and transporter once pickup or delivery is confirmed.',
+      'Green Hive holds the payments for your order. Once you receive and inspect your goods, open My Orders and confirm receipt to release them.',
   },
   {
     question: 'When is the farmer settled?',
     answer:
-      'With transportation, the product payment milestone is marked settled when the transporter confirms pickup. With self pickup, it is marked settled when you confirm that you received the goods.',
+      'The farmer’s payment is released when you confirm receipt, whether you collect the goods yourself or use a transporter.',
   },
   {
     question: 'When is the transporter settled?',
     answer:
-      'The transportation fee is agreed when you approve a transporter offer and marked settled after delivery is confirmed.',
+      'After pickup, open My Orders and select Confirm Delivery once you have received the goods. This releases the transport fee.',
   },
   {
     question: 'How do I arrange transportation?',
     answer:
-      'Choose “Transportation Required” at checkout. A transport job is created, transporters submit their costs, and you approve the offer that suits you from the Transport tab.',
+      'Choose “I need a transporter” when posting a requirement or buying a listing. After product payment, review quotes in the Transport tab and approve one.',
   },
   {
     question: 'What if I cannot find the product I need?',

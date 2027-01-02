@@ -640,6 +640,12 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
       return;
     }
 
+    if (payments[0].payment_type === 'transport_fee') {
+      await connection.rollback();
+      res.status(409).json({ success: false, message: 'The transport fee is released when the seller confirms delivery.' });
+      return;
+    }
+
     if (payments[0].status !== 'Held in Escrow') {
       await connection.rollback();
       res.status(400).json({ success: false, message: 'Only held payments can be released' });

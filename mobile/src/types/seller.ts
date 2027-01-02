@@ -59,6 +59,8 @@ export interface SellerRequirement {
   category: string;
   quantityNeededKg: number;
   maxBudgetPerKg: number;
+  /** Older requirements leave the choice to checkout. */
+  deliveryMethod?: DeliveryMethod;
   deliveryLocation: string;
   description: string;
   deadlineDate: string;
@@ -94,6 +96,7 @@ export interface Order {
   transportPaymentStatus: PaymentStatus;
   /** Agreed transportation cost; set once the seller approves a transporter offer. */
   transportCost?: number;
+  transportSettlementAmount?: number;
   transportJobId?: number;
   /** Set when the order was reserved from a requirement instead of an advertisement. */
   requirementId?: number;
@@ -173,6 +176,7 @@ export interface PlaceOrderInput {
 }
 
 export interface CreateRequirementInput {
+  deliveryMethod: DeliveryMethod;
   productName: string;
   category: ProductCategory;
   quantityNeededKg: number;

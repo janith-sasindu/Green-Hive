@@ -255,7 +255,8 @@ export default function PaymentsPage() {
                       {canRefund && <button disabled={actionLoading!==null || loading}
                         onClick={()=>setException({id:checkout.id,amount:Number(item.amount),title:item.tx_code || 'Payment'})}
                         className="text-xs font-semibold text-rose-600">Exceptional refund</button>}
-                      {pending && !held && (!checkout || canRefund) && <button
+                      {pending && !held && item.payment_type === 'transport_fee' && <span>Awaiting seller confirmation</span>}
+                      {pending && !held && item.payment_type !== 'transport_fee' && (!checkout || canRefund) && <button
                         disabled={actionLoading !== null || loading} onClick={() => handleRelease(item.id)}
                         className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                         {actionLoading === item.id ? 'Saving…' : 'Mark Settled'}

@@ -350,8 +350,6 @@ export const TransporterConfirmPickupScreen: React.FC<
         pickupNotes: notes.trim() || undefined,
       };
 
-      // Update global mock for local navigation persistence
-
       setCurrentJob(updatedJob);
 
       showAlert(
@@ -366,8 +364,8 @@ export const TransporterConfirmPickupScreen: React.FC<
           onPrimaryPress: () => {
             if (onConfirmSuccess) {
               onConfirmSuccess(updatedJob);
-            } else if (navigation?.navigate) {
-              navigation.navigate("TransporterActiveJob", { job: updatedJob });
+            } else if (navigation?.replace) {
+              navigation.replace("TransporterActiveJob", { job: updatedJob });
             } else {
               handleGoBack();
             }

@@ -28,6 +28,9 @@ async function migrateExistingTables() {
   }
 
   const requirements = await getColumns('requirement_ads');
+  if (!requirements.has('delivery_method')) {
+    await pool.query("ALTER TABLE requirement_ads ADD COLUMN delivery_method ENUM('SELF_PICKUP','TRANSPORTATION') DEFAULT NULL");
+  }
   for (const [oldName, newName] of [
     ['offered_price_per_kg', 'target_price_per_kg'],
     ['quantity_needed', 'quantity_required'],
@@ -71,6 +74,10 @@ async function migrateExistingTables() {
   }
   await pool.query("UPDATE selling_ads SET status = 'sold_out' WHERE status = 'sold'");
 
+  const jobs = await getColumns('transport_jobs');
+  if (!jobs.has('delivery_timestamp')) {
+    await pool.query('ALTER TABLE transport_jobs ADD COLUMN delivery_timestamp VARCHAR(100) DEFAULT NULL');
+  }
   const orders = await getColumns('orders');
   if (!orders.has('delivery_method')) {
     await pool.query("ALTER TABLE orders ADD COLUMN delivery_method ENUM('SELF_PICKUP','TRANSPORTATION') NOT NULL DEFAULT 'SELF_PICKUP'");

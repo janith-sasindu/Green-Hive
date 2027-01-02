@@ -48,9 +48,9 @@ export const BANK_DETAILS_ACTIONS = {
 };
 
 export const BANK_DETAILS_SECURITY = {
-  title: "Direct Payout Guarantee",
+  title: "When your fee is released",
   description:
-    "Upon confirmation of crop delivery by the receiver, all transport fees and approved reimbursements are credited directly to this bank account via LANKAQR / Sri Lanka Interbank Payment System (SLIPS).",
+    "Your transport fee appears in earnings when the seller confirms delivery. Sandbox payments do not transfer money to a bank account.",
 };
 
 export const BANK_DETAILS_ALERTS = {

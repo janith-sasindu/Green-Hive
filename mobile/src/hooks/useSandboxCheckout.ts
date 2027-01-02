@@ -1,6 +1,6 @@
 ﻿import { useCallback, useRef } from 'react';
 import {
-  AddressCollectionMode, CardBrandAcceptanceFilter, CardBrandCategory, LinkDisplay, useStripe,
+  AddressCollectionMode, LinkDisplay, useStripe,
 } from '@stripe/stripe-react-native';
 import { stripeApi } from '../api/stripeApi';
 
@@ -9,10 +9,10 @@ export const cardSheetOptions = {
   returnURL: 'greenhive://stripe-redirect',
   allowsDelayedPaymentMethods: false,
   link: { display: LinkDisplay.NEVER },
-  // Stripe determines CVC length from the card brand. Amex uses four digits.
-  cardBrandAcceptance: {
-    filter: CardBrandAcceptanceFilter.Disallowed as const,
-    brands: [CardBrandCategory.Amex],
+  // Let Stripe detect the brand and its required CVC length.
+  appearance: {
+    shapes: { borderRadius: 12 },
+    colors: { light: { primary: '#1565c0' }, dark: { primary: '#60a5fa' } },
   },
   defaultBillingDetails: { address: { country: 'LK' } },
   billingDetailsCollectionConfiguration: {

@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { AppHeader } from '../../components/seller/AppHeader';
-import { FeatherIconName, useSellerTheme } from '../../components/seller/theme';
+import { DeliveryMethodPicker } from '../../components/seller/DeliveryMethodPicker';
+import { useSellerTheme } from '../../components/seller/theme';
 import {
   Card,
   Chip,
@@ -29,7 +30,6 @@ const DEFAULT_QUANTITY_KG = 50;
 const QUANTITY_STEP_KG = 10;
 const DELIVERY_DAY_OPTIONS = 5;
 const TIME_SLOTS = ['06:00 AM', '08:00 AM', '10:00 AM', '02:00 PM', '04:00 PM'];
-// Stands in for the payment gateway round trip until PayHere is integrated
 
 interface CheckoutLine {
   productName: string;
@@ -41,6 +41,8 @@ interface CheckoutLine {
   availableKg: number;
   /** Set when the quantity was already agreed in a fulfillment request. */
   fixedQuantityKg?: number;
+  deliveryMethod?: DeliveryMethod;
+  deliveryLocation?: string;
 }
 
 /** Resolves what is being paid for: a marketplace advertisement or an accepted fulfillment request. */
@@ -72,47 +74,9 @@ const useCheckoutLine = (source: CheckoutSource): CheckoutLine | null => {
     emoji: CATEGORY_EMOJI[requirement.category as ProductCategory] ?? '📦',
     availableKg: request.offeredQuantityKg,
     fixedQuantityKg: request.offeredQuantityKg,
+    deliveryMethod: requirement.deliveryMethod,
+    deliveryLocation: requirement.deliveryLocation,
   };
-};
-
-interface MethodOptionProps {
-  icon: FeatherIconName;
-  title: string;
-  description: string;
-  selected: boolean;
-  onPress: () => void;
-}
-
-const MethodOption = ({ icon, title, description, selected, onPress }: MethodOptionProps) => {
-  const theme = useSellerTheme();
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.85}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      className={`flex-row items-center rounded-2xl border-2 p-4 ${
-        selected
-          ? 'border-blue-600 bg-blue-50 dark:bg-blue-500/10'
-          : 'border-gray-100 bg-white dark:border-slate-700 dark:bg-slate-800'
-      }`}
-    >
-      <View className="mr-3 h-10 w-10 items-center justify-center rounded-xl bg-gray-100 dark:bg-slate-700">
-        <Feather name={icon} size={18} color={selected ? theme.accent : theme.iconMuted} />
-      </View>
-      <View className="flex-1 pr-3">
-        <Text className={`text-sm font-bold ${ink.strong}`}>{title}</Text>
-        <Text className={`mt-0.5 text-xs leading-4 ${ink.muted}`}>{description}</Text>
-      </View>
-      <View
-        className={`h-5 w-5 items-center justify-center rounded-full border-2 ${
-          selected ? 'border-blue-600' : 'border-gray-300 dark:border-slate-500'
-        }`}
-      >
-        {selected && <View className="h-2.5 w-2.5 rounded-full bg-blue-600" />}
-      </View>
-    </TouchableOpacity>
-  );
 };
 
 const SummaryRow = ({ label, value }: { label: string; value: string }) => (
@@ -138,8 +102,8 @@ export const CheckoutScreen = () => {
   const [quantityText, setQuantityText] = useState(() =>
     line ? String(Math.min(DEFAULT_QUANTITY_KG, line.availableKg)) : '',
   );
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('SELF_PICKUP');
-  const [deliveryLocation, setDeliveryLocation] = useState('');
+  const [chosenMethod, setDeliveryMethod] = useState<DeliveryMethod>('SELF_PICKUP');
+  const [address, setDeliveryLocation] = useState<string>();
   const [requiredDate, setRequiredDate] = useState(() => toDateString(dateOptions[0]));
   const [requiredTime, setRequiredTime] = useState(TIME_SLOTS[1]);
   const [isPaying, setIsPaying] = useState(false);
@@ -156,6 +120,8 @@ export const CheckoutScreen = () => {
 
   const isQuantityFixed = line.fixedQuantityKg !== undefined;
   const quantityKg = line.fixedQuantityKg ?? parsePositiveNumber(quantityText);
+  const deliveryMethod = line.deliveryMethod ?? chosenMethod;
+  const deliveryLocation = address ?? line.deliveryLocation ?? '';
   const needsTransport = deliveryMethod === 'TRANSPORTATION';
 
   // Validation is paused while paying: the stock changes as soon as the order is placed
@@ -274,32 +240,28 @@ export const CheckoutScreen = () => {
         <View className="mb-3 mt-5">
           <SectionLabel>Delivery method</SectionLabel>
         </View>
-        <View className="gap-3">
-          <MethodOption
-            icon="map-pin"
-            title="Self Pickup"
-            description="Collect the goods from the farmer yourself. The farmer is paid when you confirm receipt."
-            selected={deliveryMethod === 'SELF_PICKUP'}
-            onPress={() => setDeliveryMethod('SELF_PICKUP')}
-          />
-          <MethodOption
-            icon="truck"
-            title="Transportation Required"
-            description="Transporters submit their costs for this delivery and you choose the one that suits you."
-            selected={needsTransport}
-            onPress={() => setDeliveryMethod('TRANSPORTATION')}
-          />
-        </View>
+        {line.deliveryMethod ? (
+          <Card className="flex-row items-center p-4">
+            <Feather name={needsTransport ? 'truck' : 'map-pin'} size={18} color={theme.accent} />
+            <Text className={`ml-3 text-sm font-semibold ${ink.strong}`}>
+              {needsTransport ? 'Transporter required' : 'Self pickup'}
+            </Text>
+          </Card>
+        ) : (
+          <DeliveryMethodPicker value={deliveryMethod} onChange={setDeliveryMethod} />
+        )}
 
         {needsTransport ? (
           <Card className="mt-3 p-4">
+            <Text className={`mb-1 text-xs font-semibold ${ink.body}`}>Pickup from</Text>
+            <Text className={`mb-4 text-sm ${ink.strong}`}>{line.pickupAddress || 'Waiting for the farmer’s location'}</Text>
             <FormField
               label="Delivery address *"
               icon="map-pin"
               value={deliveryLocation}
               onChangeText={setDeliveryLocation}
               placeholder="Enter exact delivery address (e.g. No. 45, Main St, Kandy)"
-              maxLength={255}
+              maxLength={200}
               error={locationError}
             />
             <Text className={`mb-2 text-xs font-semibold ${ink.body}`}>Delivery date</Text>
@@ -363,13 +325,13 @@ export const CheckoutScreen = () => {
           </Text>
         )}
         <PrimaryButton
-          label={`Pay ${formatLkr(productAmount)}`}
+          label={`Continue to Stripe · ${formatLkr(productAmount)}`}
           onPress={handlePay}
           disabled={!canPay}
           loading={isPaying}
         />
         <Text className={`mt-2 text-center text-[11px] ${ink.faint}`}>
-          Billing country · Sri Lanka (LK)
+          Test payment · Sri Lanka (LK) · No real charge
         </Text>
       </View>
     </Screen>

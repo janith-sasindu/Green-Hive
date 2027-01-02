@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
+import { HttpError, withTransaction } from './seller.controller';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail } from '../utils/authHelpers';
 
 export interface AuthenticatedRequest extends Request {
@@ -304,6 +305,7 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
         ${priceCol} AS target_price,
         COALESCE(r.unit, 'kg') AS unit,
         r.location,
+        ${colList.includes('delivery_method') ? 'r.delivery_method' : 'NULL'} AS delivery_method,
         COALESCE(r.deadline, 'Within 3 days') AS deadline,
         r.description,
         r.status,
@@ -338,6 +340,7 @@ export const getFarmerRequirements = async (req: Request, res: Response): Promis
       targetPriceValue: Number(r.target_price),
       unit: r.unit,
       location: r.location,
+      deliveryMethod: r.delivery_method ?? undefined,
       deadline: r.deadline,
       description: r.description,
       status: r.status,
@@ -379,50 +382,55 @@ export const submitFulfillmentRequest = async (req: Request, res: Response): Pro
       return;
     }
 
-    // Verify requirement exists
-    const [reqRows] = await pool.query<RowDataPacket[]>(
-      'SELECT id, title, seller_id, status FROM requirement_ads WHERE id = ?',
-      [requirementId]
-    );
+    // Serialize new offers with checkout so a closed requirement cannot reopen.
+    const fulfillmentId = await withTransaction(async conn => {
+      const [reqRows] = await conn.query<RowDataPacket[]>(
+        'SELECT title, status, deadline FROM requirement_ads WHERE id = ? FOR UPDATE',
+        [requirementId]
+      );
+      const requirement = reqRows[0];
+      if (!requirement) throw new HttpError(404, 'Requirement ad not found');
+      if (requirement.status !== 'active' || requirement.deadline < new Date().toISOString().slice(0, 10)) {
+        throw new HttpError(409, 'This requirement is no longer open.');
+      }
 
-    if (reqRows.length === 0) {
-      res.status(404).json({ success: false, message: 'Requirement ad not found' });
-      return;
-    }
+      // Insert or update fulfillment request
+      const [result] = await conn.query<ResultSetHeader>(
+        `INSERT INTO fulfillment_requests
+          (requirement_id, farmer_id, offered_quantity_kg, offered_price_per_kg, notes, status)
+         VALUES (?, ?, ?, ?, ?, 'PENDING')
+         ON DUPLICATE KEY UPDATE
+           offered_quantity_kg = VALUES(offered_quantity_kg),
+           offered_price_per_kg = VALUES(offered_price_per_kg),
+           notes = VALUES(notes),
+           status = 'PENDING'`,
+        [requirementId, farmerId, offeredQuantityKg, offeredPricePerKg, notes || '']
+      );
 
-    const requirement = reqRows[0];
-
-    // Insert or update fulfillment request
-    const [result] = await pool.query<ResultSetHeader>(
-      `INSERT INTO fulfillment_requests 
-        (requirement_id, farmer_id, offered_quantity_kg, offered_price_per_kg, notes, status)
-       VALUES (?, ?, ?, ?, ?, 'PENDING')
-       ON DUPLICATE KEY UPDATE 
-         offered_quantity_kg = VALUES(offered_quantity_kg),
-         offered_price_per_kg = VALUES(offered_price_per_kg),
-         notes = VALUES(notes),
-         status = 'PENDING'`,
-      [requirementId, farmerId, offeredQuantityKg, offeredPricePerKg, notes || '']
-    );
-
-    // Add confirmation notification to farmer
-    await pool.query(
-      `INSERT INTO farmer_notifications (farmer_id, title, message, type, is_read, icon_emoji, order_id)
-       VALUES (?, 'Offer Submitted', ?, 'system', 0, '📋', ?)`,
-      [
-        farmerId,
-        `Your offer of ${offeredQuantityKg} kg @ Rs. ${offeredPricePerKg}/kg for ${requirement.title} has been submitted to the buyer.`,
-        `#REQ-${requirementId}`,
-      ]
-    );
+      // Add confirmation notification to farmer
+      await conn.query(
+        `INSERT INTO farmer_notifications (farmer_id, title, message, type, is_read, icon_emoji, order_id)
+         VALUES (?, 'Offer Submitted', ?, 'system', 0, '📋', ?)`,
+        [
+          farmerId,
+          `Your offer of ${offeredQuantityKg} kg @ Rs. ${offeredPricePerKg}/kg for ${requirement.title} has been submitted to the buyer.`,
+          `#REQ-${requirementId}`,
+        ]
+      );
+      return result.insertId || requirementId;
+    });
 
     res.status(201).json({
       success: true,
       message: 'Fulfillment offer submitted successfully! The buyer has been notified.',
-      fulfillmentId: result.insertId || requirementId,
+      fulfillmentId,
       status: 'PENDING',
     });
   } catch (error) {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ success: false, message: error.message });
+      return;
+    }
     console.error('Error in submitFulfillmentRequest:', error);
     res.status(500).json({
       success: false,
