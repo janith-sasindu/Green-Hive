@@ -8,7 +8,9 @@ import {
   RefreshCw,
   AlertCircle,
 } from 'lucide-react';
-import { getPayments, releasePayment, refundStripe } from '../services/api';
+import { getPayments, releasePayment } from '../services/api';
+
+import { Refund, RefundList, RefundReview, closed, fetchRefunds } from './RefundReview';
 
 type Checkout = {
   id: string; intent_id: string | null; payment_id: number | null;
@@ -16,12 +18,17 @@ type Checkout = {
 };
 type Payment = {
   id: number | string; amount: number | string; checkout?: Checkout;
-  tx_code?: string; order_code?: string; product_name?: string; payment_type?: string;
+  status?:string; tx_code?: string; order_code?: string; product_name?: string; payment_type?: string;
   payer_name?: string; payee_name?: string; held_at?: string; released_at?: string;
 };
 const formatAmount = (amount: Payment['amount']) => 'Rs. ' + Number(amount).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
 export default function PaymentsPage() {
+  const [tab,setTab] = useState('Payments');
+  const [requests,setRequests] = useState<Refund[]>([]);
+  const [review,setReview] = useState<Refund>();
+  const [exception,setException] = useState<{id:string; amount:number; title:string}>();
+  const openRequests=requests.filter(r=>!closed(r));
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | number | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -41,7 +48,8 @@ export default function PaymentsPage() {
     try {
       setLoading(true);
       setErrorMessage('');
-      const res = await getPayments();
+      const [res, cases] = await Promise.all([getPayments(),fetchRefunds()]);
+      setRequests(cases);
 
       if (res.data.success) {
         const checkouts: Checkout[] = res.data.checkouts || [];
@@ -67,21 +75,12 @@ export default function PaymentsPage() {
   };
 
   useEffect(() => {
-    fetchPayments();
-  }, []);
+    if (review || exception) return;
+    void fetchPayments();
+    const timer = window.setInterval(()=>{ if (!document.hidden) void fetchPayments(); }, 30000);
+    return ()=>window.clearInterval(timer);
+  }, [review,exception]);
 
-  const handleRefund = async (id: string, amount: Payment['amount']) => {
-    if (!window.confirm('Refund the full ' + formatAmount(amount) + ' to the original test card? Delivery and inventory will stay unchanged.')) return;
-    setActionLoading(id);
-    try {
-      await refundStripe(id);
-      await fetchPayments();
-    } catch {
-      setErrorMessage('Refund could not be verified. Refresh before trying again.');
-    } finally {
-      setActionLoading(null);
-    }
-  };
   const handleRelease = async (paymentId: number | string) => {
     if (!window.confirm('Are you sure you want to mark this payment as settled?')) {
       return;
@@ -135,6 +134,22 @@ export default function PaymentsPage() {
       )}
 
 
+      <div className="flex flex-wrap gap-2">
+        {['Payments','Refund Requests','History'].map(name=><button key={name} onClick={()=>setTab(name)}
+          className={'rounded-xl border px-4 py-2 text-sm font-semibold '+(tab===name?'bg-emerald-700 text-white':'bg-white text-slate-700 dark:bg-slate-900 dark:text-white')}>
+          {name}{name==='Refund Requests' && ' ('+openRequests.length+')'}
+        </button>)}
+      </div>
+      {(review||exception) && <RefundReview item={review} exception={exception} refresh={fetchPayments}
+        close={()=>{setReview(undefined);setException(undefined);window.dispatchEvent(new Event("refund-change"));}}/>}
+      {tab!=='Payments' ? <>
+        <div className="flex flex-wrap gap-5 text-sm font-semibold text-slate-600 dark:text-slate-300">
+          <span>{openRequests.filter(r=>['pending','awaiting_response','under_review'].includes(r.status)).length} awaiting decision</span>
+          <span>{requests.filter(r=>r.lines.some(l=>Number(l.approved_minor)>0)).length} approved</span>
+          <span>{formatAmount(requests.flatMap(r=>r.lines).reduce((n,l)=>n+(l.status==='refunded' ? Number(l.approved_minor) : 0),0)/100)} refunded</span>
+        </div>
+        <RefundList items={tab==='History'?requests.filter(closed):openRequests} open={setReview}/>
+      </> : <>
       {/* 1. Top 3 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Pending Payments */}
@@ -198,7 +213,9 @@ export default function PaymentsPage() {
             {items.map(item => {
               const checkout = item.checkout;
               const paymentStatus = checkout?.status.replace(/_/g, ' ') || 'Recorded';
-              const canRefund = checkout && ['paid', 'refund_required'].includes(checkout.status);
+              const held = item.status==='Disputed';
+              const current = openRequests.find(r=>r.lines.some(l=>l.payment_id===item.id && !['refunded','rejected'].includes(l.status)));
+              const canRefund = !held && checkout && ['paid','partially_refunded'].includes(checkout.status);
               const date = item.released_at || item.held_at;
               return (
                 <article key={item.id} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
@@ -230,16 +247,15 @@ export default function PaymentsPage() {
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 sm:flex-col sm:items-end">
                     {title !== 'Refunds' && <span className={'rounded-full px-3 py-1 text-xs font-semibold ' + tone}>
-                      {pending ? 'Pending Settlement' : 'Settled'}
+                      {held ? 'Settlement paused' : pending ? 'Pending Settlement' : 'Settled'}
                     </span>}
                     <strong className="text-lg text-slate-900 dark:text-white">{formatAmount(item.amount)}</strong>
                     <div className="flex flex-wrap items-center gap-2">
-                      {canRefund && <button disabled={actionLoading !== null || loading}
-                        onClick={() => handleRefund(checkout.id, item.amount)}
-                        className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:opacity-50">
-                        {actionLoading === checkout.id ? 'Refunding…' : 'Refund'}
-                      </button>}
-                      {pending && (!checkout || checkout.status === 'paid') && <button
+                      {current && <button onClick={()=>setReview(current)} className="text-sm font-bold text-amber-700">Review refund request</button>}
+                      {canRefund && <button disabled={actionLoading!==null || loading}
+                        onClick={()=>setException({id:checkout.id,amount:Number(item.amount),title:item.tx_code || 'Payment'})}
+                        className="text-xs font-semibold text-rose-600">Exceptional refund</button>}
+                      {pending && !held && (!checkout || canRefund) && <button
                         disabled={actionLoading !== null || loading} onClick={() => handleRelease(item.id)}
                         className="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                         {actionLoading === item.id ? 'Saving…' : 'Mark Settled'}
@@ -252,6 +268,7 @@ export default function PaymentsPage() {
           </section>
         );
       })}
+      </>}
     </div>
   );
 }

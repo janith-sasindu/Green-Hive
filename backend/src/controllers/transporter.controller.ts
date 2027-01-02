@@ -410,6 +410,10 @@ async function transitionJob(orderId: number, jobId: number, transporterId: numb
     try {
         await conn.beginTransaction();
         await conn.query('SELECT id FROM orders WHERE id = ? FOR UPDATE', [orderId]);
+        if (next === 'In Transit') {
+            const [holds] = await conn.query<RowDataPacket[]>("SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE", [orderId]);
+            if (holds.length) { await conn.rollback(); return false; }
+        }
         const [result] = await conn.execute<import('mysql2').ResultSetHeader>(
             next === 'In Transit'
                 ? "UPDATE transport_jobs SET status = 'In Transit', pickup_timestamp = ?, pickup_notes = ?, proof_photo_url = ? WHERE id = ? AND transporter_id = ? AND status = ?"
@@ -423,6 +427,7 @@ async function transitionJob(orderId: number, jobId: number, transporterId: numb
         if (next === 'In Transit') {
             await conn.execute("UPDATE orders SET order_status = 'In Transit' WHERE id = ? AND order_status = 'Payment Held'", [orderId]);
         } else {
+            await conn.execute("INSERT IGNORE INTO refund_delivery_times (order_id) VALUES (?)",[orderId]);
             await conn.execute("UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND payment_type = 'transport_fee' AND status = 'Held in Escrow'", [orderId]);
         }
         await conn.commit();

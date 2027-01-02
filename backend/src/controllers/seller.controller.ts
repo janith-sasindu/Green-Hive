@@ -146,7 +146,7 @@ async function buildState(sellerId: number) {
   );
   const orderIds = (orderRows as Row[]).map((o) => o.id);
   const inList = orderIds.length ? orderIds : [0];
-  const [jobRows] = await pool.query(`SELECT * FROM transport_jobs WHERE order_id IN (?) ORDER BY id DESC`, [inList]);
+  const [jobRows] = await pool.query(`SELECT * FROM transport_jobs WHERE order_id IN (?) AND status <> 'Cancelled' ORDER BY id DESC`, [inList]);
   const jobs = jobRows as Row[];
   const jobIds = jobs.map((j) => j.id);
   const [offerRows] = await pool.query(
@@ -177,7 +177,7 @@ async function buildState(sellerId: number) {
     if (job?.status === 'Delivered' && (status === 'PICKED_UP' || (status === 'COMPLETED' && o.payment_status === 'Held by Green Hive'))) status = 'DELIVERED';
     const productPaid = o.payment_status === 'Held by Green Hive' ? 'HELD' :
       o.payment_status === 'Refunded' ? 'REFUNDED' : o.payment_status === 'Completed' ? 'RELEASED' : 'PENDING';
-    const feePayment = payments.find((p) => p.order_id === o.id && p.payment_type === 'transport_fee');
+    const feePayment = payments.filter(p => p.order_id === o.id && p.payment_type === 'transport_fee').sort((a,b)=>b.id-a.id)[0];
     const assigned = job && job.transporter_id && ['Assigned', 'In Transit', 'Delivered'].includes(job.status);
     let transportPayment = 'NOT_REQUIRED';
     if (transported) {
@@ -195,6 +195,7 @@ async function buildState(sellerId: number) {
       quantityKg: num(o.quantity),
       productPricePerKg: num(o.unit_price),
       totalProductAmount: num(o.total_amount),
+      productSettlementAmount: num(payments.find(p=>p.order_id===o.id && p.payment_type==='product_purchase')?.amount ?? o.total_amount),
       deliveryMethod: transported ? 'TRANSPORTATION' : 'SELF_PICKUP',
       status,
       farmer: farmerSummary(o),
@@ -205,6 +206,7 @@ async function buildState(sellerId: number) {
       transportPaymentStatus: transportPayment,
       transportCost: assigned ? num(job!.fee) : undefined,
       transportJobId: job?.id,
+      refundHold: payments.some(p=>p.order_id === o.id && p.status === 'Disputed'),
       requirementId: o.requirement_id ?? undefined,
       createdAt: iso(o.created_at),
       completedAt: status === 'COMPLETED' ? iso(o.created_at) : undefined,
@@ -565,6 +567,8 @@ export async function transportCheckout(conn: PoolConnection, sellerId: number, 
   );
   const job = (jobRows as Row[])[0];
   if (!job) throw new HttpError(404, 'Transport job not found.');
+  const [holds] = await conn.query("SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE",[job.order_id]);
+  if ((holds as Row[]).length) throw new HttpError(409,'Resolve the refund request before assigning transport.');
   if (job.status !== 'Open') throw new HttpError(409, 'A transporter has already been selected for this job.');
   const [offerRows] = await conn.query(`SELECT * FROM transport_offers WHERE id = ? AND job_id = ? FOR UPDATE`, [offerId, jobId]);
   const offer = (offerRows as Row[])[0];
@@ -612,15 +616,19 @@ export const confirmReceipt = handler(async (req) => {
   const sellerId = req.sellerId!;
   await withTransaction(async (conn) => {
     const order = await getOwnOrder(conn, sellerId, orderId);
+    const [holds] = await conn.query("SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE",[orderId]);
+    if ((holds as Row[]).length) throw new HttpError(409,'Receipt confirmation is paused during refund review.');
     const [jobRows] = await conn.query(`SELECT * FROM transport_jobs WHERE order_id = ? FOR UPDATE`, [orderId]);
     const job = (jobRows as Row[])[0];
     const transported = Boolean(job) || order.delivery_method === 'TRANSPORTATION';
     const ok = transported ? job?.status === 'Delivered' && (order.order_status === 'In Transit' || (order.order_status === 'Completed' && order.payment_status === 'Held by Green Hive')) : order.order_status === 'Payment Held';
     if (!ok || order.payment_status === 'Refunded') throw new HttpError(409, 'Receipt cannot be confirmed for this order yet.');
 
+    await conn.execute('INSERT IGNORE INTO refund_delivery_times (order_id) VALUES (?)',[orderId]);
     await conn.query(`UPDATE orders SET order_status = 'Completed', payment_status = 'Completed' WHERE id = ?`, [orderId]);
     await conn.query(`UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'Held in Escrow'`, [orderId]);
 
+    const [settled] = await conn.query("SELECT amount FROM payments WHERE order_id=? AND payment_type='product_purchase'",[orderId]);
     await conn.execute(
       "INSERT INTO farmer_notifications (farmer_id, title, message, type, order_id) VALUES (?, 'Product payment released', ?, 'payment', ?)",
       [order.farmer_id, "The seller confirmed receipt for " + order.order_code + ".", order.order_code],
@@ -630,7 +638,7 @@ export const confirmReceipt = handler(async (req) => {
       sellerId,
       'payments',
       'Product Payment Released',
-      `${lkr(num(order.total_amount))} was released to the farmer after you confirmed receipt of Order ${stripHash(order.order_code)}.`,
+      `${lkr(num((settled as Row[])[0]?.amount ?? order.total_amount))} was released to the farmer after you confirmed receipt of Order ${stripHash(order.order_code)}.`,
       { screen: 'OrderDetail', id: orderId },
     );
   });

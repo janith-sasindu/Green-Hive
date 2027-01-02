@@ -1,3 +1,4 @@
+import { RefundPanel } from '../../components/RefundPanel';
 import React, { useState } from "react";
 import { View, Text, ScrollView, Image, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -422,6 +423,7 @@ export const FarmerOrdersScreen = ({ onBackToHome, isDark, orders }: FarmerOrder
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <RefundPanel />
         <Text style={{ color: t.sectionLabel }} className="text-xs font-bold uppercase tracking-wider mb-3">
           Order History & Tracking
         </Text>

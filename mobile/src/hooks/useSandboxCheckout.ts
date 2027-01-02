@@ -1,6 +1,25 @@
 ﻿import { useCallback, useRef } from 'react';
-import { useStripe } from '@stripe/stripe-react-native';
+import {
+  AddressCollectionMode, CardBrandAcceptanceFilter, CardBrandCategory, LinkDisplay, useStripe,
+} from '@stripe/stripe-react-native';
 import { stripeApi } from '../api/stripeApi';
+
+export const cardSheetOptions = {
+  merchantDisplayName: 'Green Hive',
+  returnURL: 'greenhive://stripe-redirect',
+  allowsDelayedPaymentMethods: false,
+  link: { display: LinkDisplay.NEVER },
+  // Stripe determines CVC length from the card brand. Amex uses four digits.
+  cardBrandAcceptance: {
+    filter: CardBrandAcceptanceFilter.Disallowed as const,
+    brands: [CardBrandCategory.Amex],
+  },
+  defaultBillingDetails: { address: { country: 'LK' } },
+  billingDetailsCollectionConfiguration: {
+    address: AddressCollectionMode.NEVER,
+    attachDefaultsToPaymentMethod: true,
+  },
+};
 
 export function useSandboxCheckout() {
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
@@ -15,10 +34,8 @@ export function useSandboxCheckout() {
     try {
       const { checkoutId, clientSecret } = await stripeApi.start(input);
       const setup = await initPaymentSheet({
-        merchantDisplayName: 'Green Hive',
+        ...cardSheetOptions,
         paymentIntentClientSecret: clientSecret,
-        returnURL: 'greenhive://stripe-redirect',
-        allowsDelayedPaymentMethods: false,
       });
       const { error } = setup.error ? setup : await presentPaymentSheet();
       let result = error ? await stripeApi.cancel(checkoutId) : await stripeApi.status(checkoutId);

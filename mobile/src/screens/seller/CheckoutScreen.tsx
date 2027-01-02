@@ -11,7 +11,6 @@ import {
   Chip,
   EmptyState,
   FormField,
-  PaymentProtectionBanner,
   PrimaryButton,
   ProductImage,
   Screen,
@@ -352,23 +351,17 @@ export const CheckoutScreen = () => {
           </View>
         </Card>
 
-        <View className="mt-3">
-          <PaymentProtectionBanner
-            message="Use a Stripe test card. Payment releases are simulated and no real funds will move."
-          />
-        </View>
-
-        {submitError && (
-          <View className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-500/40 dark:bg-red-500/10">
-            <Text className="text-sm text-red-600 dark:text-red-400">{submitError}</Text>
-          </View>
-        )}
       </ScrollView>
 
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 12) }}
         className="border-t border-gray-100 bg-white px-4 pt-3 dark:border-slate-700 dark:bg-slate-800"
       >
+        {submitError && (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="mb-3 text-sm text-red-600 dark:text-red-400">
+            {submitError}
+          </Text>
+        )}
         <PrimaryButton
           label={`Pay ${formatLkr(productAmount)}`}
           onPress={handlePay}
@@ -376,7 +369,7 @@ export const CheckoutScreen = () => {
           loading={isPaying}
         />
         <Text className={`mt-2 text-center text-[11px] ${ink.faint}`}>
-          Stripe sandbox ? Test cards only
+          Billing country · Sri Lanka (LK)
         </Text>
       </View>
     </Screen>

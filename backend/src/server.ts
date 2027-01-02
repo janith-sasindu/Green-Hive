@@ -8,6 +8,7 @@ import adminRoutes from './routes/admin.routes';
 import transporterRoutes from './routes/transporter.routes';
 import farmerRoutes from './routes/farmer.routes';
 import accountRoutes from './routes/account.routes';
+import refunds from './controllers/refunds';
 import stripeRoutes from './routes/stripeRoutes';
 import { handleStripeWebhook } from './controllers/stripeController';
 import sellerRoutes from './routes/seller.routes';
@@ -25,6 +26,7 @@ app.post('/api/stripe/webhook', express.raw({ type: 'application/json' }), handl
 app.use('/api/auth', accountRoutes);
 
 app.use('/api/farmer/products', express.json({ limit: '3mb' }));
+app.use('/api/refunds', express.json({ limit: '4mb' }), refunds);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

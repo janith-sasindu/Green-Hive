@@ -1,4 +1,4 @@
-import { refundPayment } from '../controllers/stripeController';
+import { exceptionalRefund } from '../controllers/refunds';
 import { Router } from "express";
 import {
   adminLogin,
@@ -51,7 +51,7 @@ route.get('/operations', getOperations);
 
 // Payments & Escrow
 route.get('/payments', getPayments);
-route.post('/payments/stripe/:id/refund', refundPayment);
+route.post('/payments/stripe/:id/refund', exceptionalRefund);
 route.patch('/payments/:id/release', releasePayment);
 
 // Dashboard Metrics & Charts

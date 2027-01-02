@@ -87,6 +87,8 @@ export interface Order {
   pickupAddress: string;
   emoji: string;
   imageUrl?: string;
+  refundHold?: boolean;
+  productSettlementAmount?: number;
   productPaymentStatus: PaymentStatus;
   transportPaymentStatus: PaymentStatus;
   /** Agreed transportation cost; set once the seller approves a transporter offer. */

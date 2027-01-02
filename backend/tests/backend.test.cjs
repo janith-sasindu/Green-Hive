@@ -31,8 +31,8 @@ stripe.paymentIntents.create = async input => {
 };
 stripe.paymentIntents.retrieve = async id => intents.get(id);
 stripe.paymentIntents.cancel = async id => Object.assign(intents.get(id), { status: 'canceled' });
-stripe.refunds.create = async ({ payment_intent }) => ({
-  id: 're_' + payment_intent, payment_intent, amount: intents.get(payment_intent).amount, currency: 'lkr', status: 'succeeded',
+stripe.refunds.create = async ({ payment_intent, amount, metadata }) => ({
+  id: 're_' + payment_intent + (metadata?.greenHiveLine || ''), payment_intent, metadata, amount: amount ?? intents.get(payment_intent).amount, currency: 'lkr', status: 'succeeded',
 });
 process.env.VEHICLE_PLATE_ENCRYPTION_KEY = randomBytes(32).toString('hex');
 const { app, startServer } = require('../src/server');
@@ -172,7 +172,7 @@ async function createDatabase() {
   await connection.query('CREATE DATABASE ??', [name]);
   database = name;
   db = mysql.createPool({ ...config, database, connectionLimit: 4 });
-  for (const file of ['schema.sql', 'shared_schema.sql', 'stripe_schema.sql', 'seller_schema.sql']) {
+  for (const file of ['schema.sql', 'shared_schema.sql', 'stripe_schema.sql', 'refunds.sql', 'seller_schema.sql']) {
     const sql = readFileSync(path.resolve(__dirname, '../database', file), 'utf8');
     for (const statement of sql.replace(/^\s*--.*$/gm, '').split(';')) {
       if (statement.trim()) await db.query(statement.trim());
@@ -548,8 +548,9 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
       assert.equal(result.data.status, 'paid');
       assert.equal(Number((await row('SELECT amount FROM payments WHERE order_id=?', [result.data.orderId])).amount), 600);
     } finally {
-      const refund = await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {});
-      assert.equal(refund.data.status, 'refunded');
+      const intent = confirmed;
+      const refund = await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {remarks:'Sandbox test', confirmed:true, amountMinor: intent.amount});
+      assert.equal((await row('SELECT status FROM refund_requests WHERE id=?',[refund.data.id])).status, 'refunded');
     }
   });
 
@@ -578,9 +579,139 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     assert.equal((await webhook(signature)).status, 200);
     const result = await api('GET', '/payment-status/' + checkoutId);
     assert.equal(result.data.status, 'paid');
+    const extra = { ...intent, id:intent.id+'_extra' };
+    intents.set(extra.id,extra);
+    const duplicate = JSON.stringify({ type:'payment_intent.succeeded', data:{object:extra} });
+    const sig = stripe.webhooks.generateTestHeaderString({ payload:duplicate,secret:process.env.STRIPE_WEBHOOK_SECRET });
+    for (let i=0;i<2;i++) {
+      const delivered = await fetch('http://127.0.0.1:'+server.address().port+'/api/stripe/webhook',{
+        method:'POST',headers:{'Content-Type':'application/json','Stripe-Signature':sig},body:duplicate,
+      });
+      assert.equal(delivered.status,200);
+    }
+    assert.equal((await row('SELECT status FROM stripe_checkouts WHERE intent_id=?',[extra.id])).status,'refunded');
+    assert.equal((await row('SELECT status FROM stripe_checkouts WHERE id=?',[checkoutId])).status,'paid');
     assert.equal(Number((await row('SELECT quantity_available FROM selling_ads WHERE id=?', [productId])).quantity_available), 23);
-    await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {});
+    await actor(admin, 'admin')('POST', '/payments/stripe/' + checkoutId + '/refund', 200, {remarks:'Sandbox test', confirmed:true, amountMinor: intent.amount});
     assert.equal((await row('SELECT status FROM payments WHERE order_id=?', [result.data.orderId])).status, 'Refunded');
+  });
+
+  it('holds disputed payments, restricts access, handles evidence and nets partial refunds', async () => {
+    const order = await newOrder(seller, await newProduct(farmer), 'SELF_PICKUP');
+    const api = actor(seller,'refunds');
+    const review = actor(admin,'refunds');
+    const {data:{options}} = await api('GET','?orderId='+order.id);
+    const paymentId = options[0].id;
+    const input = {orderId:order.id,reason:'Damaged or spoiled',description:'Two kg damaged',lines:[{paymentId,amountMinor:24000}]};
+    await api('POST','',400,input);
+    await api('POST','',400,{...input,noPhotoReason:'Camera broken',lines:[{paymentId,amountMinor:999999}]});
+    const {data:{id}} = await api('POST','',200,{...input,photos:['data:image/jpeg;base64,/9j/2Q==']});
+    await api('POST','',409,{...input,noPhotoReason:'No camera'});
+    await actor(admin,'admin')('PATCH','/payments/'+paymentId+'/release',400,{});
+    await actor(seller,'seller')('POST','/orders/'+order.id+'/confirm-receipt',409,{});
+    const cases = (await actor(farmer,'refunds')('GET','')).data.requests;
+    const photo = cases.find(r=>r.id===id).evidence[0].id;
+    await actor(farmer,'refunds')('GET','/photos/'+photo);
+    await actor(transporter,'refunds')('GET','/photos/'+photo,404);
+    await actor(transporter,'refunds')('POST','/'+id+'/reply',403,{});
+    await actor(farmer,'refunds')('POST','/'+id+'/reply',200,{position:'agree',message:'Confirmed'});
+    await api('POST','/admin/'+id,403,{});
+    await review('POST','/admin/'+id,200,{action:'awaiting_response',remarks:'Please clarify'});
+    await api('POST','/'+id+'/reply',200,{message:'Confirmed weight'});
+    const approval = {action:'approved',remarks:'1 kg credited',amounts:{[paymentId]:12000}};
+    await review('POST','/admin/'+id,200,approval);
+    await review('POST','/admin/'+id,409,approval);
+    const payment = await row('SELECT * FROM payments WHERE id=?',[paymentId]);
+    assert.equal(payment.status,'Held in Escrow');
+    assert.equal(Number(payment.amount),480);
+    assert.equal((await row('SELECT status FROM refund_requests WHERE id=?',[id])).status,'partially_refunded');
+    await actor(seller,'seller')('POST','/orders/'+order.id+'/confirm-receipt',200,{});
+    await db.execute('UPDATE refund_delivery_times SET delivered_at=DATE_SUB(NOW(),INTERVAL 25 HOUR) WHERE order_id=?',[order.id]);
+    await api('POST','',409,{...input,noPhotoReason:'None'});
+  });
+
+  it('rejects with a reason and restocks eligible pre-pickup cancellations exactly once', async () => {
+    const product = await newProduct(farmer);
+    const order = await newOrder(seller, product);
+    const api = actor(seller,'refunds');
+    const review = actor(admin,'refunds');
+    const paymentId = (await row('SELECT id FROM payments WHERE order_id=?',[order.id])).id;
+    const body = {orderId:order.id,reason:'Change of plans',description:'Cancel before pickup',lines:[{paymentId,amountMinor:60000}]};
+    const first = (await api('POST','',200,body)).data.id;
+    await review('POST','/admin/'+first,400,{action:'rejected'});
+    await review('POST','/admin/'+first,200,{action:'rejected',remarks:'Please confirm'});
+    const second = (await api('POST','',200,body)).data.id;
+    await review('POST','/admin/'+second,200,{action:'approved',remarks:'Confirmed',restock:true,amounts:{[paymentId]:60000}});
+    assert.equal((await row('SELECT order_status FROM orders WHERE id=?',[order.id])).order_status,'Cancelled');
+    assert.equal((await row('SELECT status FROM transport_jobs WHERE order_id=?',[order.id])).status,'Cancelled');
+    assert.equal(Number((await row('SELECT quantity_available FROM selling_ads WHERE id=?',[product])).quantity_available),25);
+  });
+
+  it('keeps transport held on delivery, reconciles a combined refund and ignores repeated events', async t => {
+    const order=await newOrder(seller,await newProduct(farmer));
+    const api=actor(seller,'refunds');
+    const review=actor(admin,'refunds');
+    const driver=actor(transporter,'transporter');
+    const job='/jobs/'+order.transportJobId;
+    const {data:{offerId}}=await driver('POST',job+'/offers',201,{quotePrice:150});
+    await paidCheckout(seller,{jobId:order.transportJobId,offerId});
+    await driver('PATCH',job+'/pickup',200,{});
+    const {data:{options}}=await api('GET','?orderId='+order.id);
+    assert.equal(options.length,2);
+    const fee=options.find(o=>o.type==='transport_fee').id;
+    const product=options.find(o=>o.type==='product_purchase').id;
+    const {data:{id}}=await api('POST','',200,{orderId:order.id,reason:'Other',description:'Missed delivery window',
+      lines:[{paymentId:fee,amountMinor:5000},{paymentId:product,amountMinor:10000}]});
+    await driver('POST',job+'/delivery',200,{receiverName:'Buyer'});
+    assert.equal((await row('SELECT status FROM payments WHERE id=?',[fee])).status,'Disputed');
+    await actor(transporter,'refunds')('POST','/'+id+'/reply',200,{message:'Traffic delay',position:'agree'});
+    assert.equal((await review('GET','/admin')).data.find(r=>r.id===id).lines.length,2);
+    const make=stripe.refunds.create;
+    let delayed;
+    t.mock.method(stripe.refunds,'create',async input=>{
+      const result=await make(input);
+      if(input.amount!==5000)return result;
+      delayed=result;
+      return {...result,status:'pending'};
+    });
+    await review('POST','/admin/'+id,200,{action:'approved',remarks:'Verified',amounts:{[fee]:5000,[product]:10000}});
+    assert.equal((await row('SELECT status FROM refund_requests WHERE id=?',[id])).status,'processing');
+    const {applyRefund}=require('../src/controllers/refunds');
+    await applyRefund(delayed);
+    await applyRefund(delayed);
+    assert.equal(Number((await row('SELECT amount FROM payments WHERE id=?',[fee])).amount),100);
+    assert.equal(Number((await row('SELECT amount FROM payments WHERE id=?',[product])).amount),500);
+    await actor(seller,'seller')('POST','/orders/'+order.id+'/confirm-receipt',200,{});
+  });
+
+  it('retries a failed refund once and ignores events for the failed attempt', async t => {
+    const order = await newOrder(seller,await newProduct(farmer),'SELF_PICKUP');
+    const api = actor(seller,'refunds');
+    const review = actor(admin,'refunds');
+    const paymentId = (await api('GET','?orderId='+order.id)).data.options[0].id;
+    const {data:{id}} = await api('POST','',200,{orderId:order.id,reason:'Other',description:'Adjustment',
+      lines:[{paymentId,amountMinor:2500}]});
+    const make = stripe.refunds.create;
+    const attempts = [];
+    let failed;
+    t.mock.method(stripe.refunds,'list',async()=>({has_more:false,data:[failed]}));
+    t.mock.method(stripe.refunds,'create',async(input,options)=>{
+      attempts.push(options.idempotencyKey);
+      const result=await make(input);
+      if(attempts.length===1) {
+        failed={...result,id:'re_failed_'+id,status:'failed',failure_reason:'lost_or_stolen_card'};
+        return failed;
+      }
+      return result;
+    });
+    await review('POST','/admin/'+id,200,{action:'approved',remarks:'Verified',amounts:{[paymentId]:2500}});
+    assert.equal((await row('SELECT status FROM payments WHERE id=?',[paymentId])).status,'Disputed');
+    await review('POST','/admin/'+id,200,{action:'sync'});
+    await require('../src/controllers/refunds').applyRefund(failed);
+    await review('POST','/admin/'+id,409,{action:'sync'});
+    assert.equal(attempts.length,2);
+    assert.notEqual(attempts[0],attempts[1]);
+    assert.equal(Number((await row('SELECT amount FROM payments WHERE id=?',[paymentId])).amount),575);
   });
 
   it('records a successful HTTP response on every mounted method and path', () => {

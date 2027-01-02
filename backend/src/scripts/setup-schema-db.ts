@@ -110,6 +110,7 @@ async function main() {
     await applySchema('schema.sql');
     await applySchema('shared_schema.sql');
     await applySchema('stripe_schema.sql');
+    await applySchema('refunds.sql');
     await applySchema('seller_schema.sql');
     await applySchema('chat_schema.sql');
     await migrateExistingTables();

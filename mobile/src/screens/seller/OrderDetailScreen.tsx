@@ -1,3 +1,4 @@
+import { RefundPanel } from '../../components/RefundPanel';
 import React, { useState } from 'react';
 import { Alert, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -88,6 +89,7 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
 
 /** One-line guidance on what the seller should expect or do next. */
 const getNextStep = (order: Order, job?: SellerTransportJob, transporterName?: string): string => {
+  if (order.refundHold) return 'Settlement paused. Follow the refund request below.';
   if (order.productPaymentStatus === 'REFUNDED' || order.transportPaymentStatus === 'REFUNDED') {
     return 'A sandbox payment was refunded. See Payments below for details.';
   }
@@ -146,6 +148,7 @@ export const OrderDetailScreen = () => {
   const [notice, setNotice] = useState<string | null>(
     params.justPlaced ? 'Order placed. Track pickup and delivery milestones below.' : null,
   );
+  const [refundHold,setRefundHold]=useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
 
   const order = orders.find((item) => item.id === params.orderId);
@@ -169,7 +172,7 @@ export const OrderDetailScreen = () => {
       : undefined;
   const job = transportJobs.find((item) => item.id === order.transportJobId);
   const transporterName = job ? getAssignedTransporterName(job) : undefined;
-  const releaseAmount = order.totalProductAmount;
+  const releaseAmount = order.productSettlementAmount ?? order.totalProductAmount;
   const releaseRecipient = order.farmer.name;
 
   // Only reachable while canConfirmReceipt(order) holds, which is the rule confirmReceipt enforces
@@ -258,6 +261,7 @@ export const OrderDetailScreen = () => {
           </View>
         </Card>
 
+        <RefundPanel key={order.id} orderId={order.id} onHold={setRefundHold} />
         <Card className="mt-3 gap-4 p-4">
           <SectionLabel>Farmer</SectionLabel>
           <InfoRow
@@ -302,7 +306,7 @@ export const OrderDetailScreen = () => {
         </Card>
       </ScrollView>
 
-      {canConfirmReceipt(order) && (
+      {!refundHold && canConfirmReceipt(order) && (
         <View
           style={{ paddingBottom: Math.max(insets.bottom, 12) }}
           className="border-t border-gray-100 bg-white px-4 pt-3 dark:border-slate-700 dark:bg-slate-800"

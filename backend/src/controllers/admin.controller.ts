@@ -253,7 +253,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       ORDER BY created_at DESC
     `);
     // Categorize payments into held vs completed
-    const holdingPayments = payments.filter((p) => p.status === 'Held in Escrow');
+    const holdingPayments = payments.filter((p) => ['Held in Escrow','Disputed'].includes(p.status));
     const completedPayments = payments.filter((p) => p.status === 'Released');
     // Summary calculations
     const totalHeldAmount = holdingPayments.reduce((sum, p) => sum + Number(p.amount), 0);
@@ -628,6 +628,7 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
 
     await connection.beginTransaction();
 
+    await connection.query('SELECT id FROM orders WHERE id=(SELECT order_id FROM payments WHERE id=?) FOR UPDATE',[id]);
     const [payments] = await connection.query<RowDataPacket[]>(
       `SELECT id, order_id, amount, status, payment_type FROM payments WHERE id = ? FOR UPDATE`,
       [id]
