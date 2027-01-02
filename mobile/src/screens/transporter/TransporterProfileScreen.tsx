@@ -1,3 +1,4 @@
+import { RefundPanel } from '../../components/RefundPanel';
 import { authenticatedFetch as fetch } from "../../api/client";
 import { performSignOut, showAlert as showPlatformAlert } from "../../utils/platformAlert";
 import React, { useState, useEffect, useCallback } from "react";
@@ -496,6 +497,7 @@ export const TransporterProfileScreen: React.FC<TransporterProfileScreenProps> =
         }
       >
         <View style={{ maxWidth: 640, width: "100%", alignSelf: "center" }}>
+          <RefundPanel />
           {/* ================= 1. PROFILE HERO BANNER ================= */}
           <View
             className={`rounded-3xl bg-[#E68A00] overflow-hidden shadow-md ${

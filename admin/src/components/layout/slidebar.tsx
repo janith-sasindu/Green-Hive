@@ -1,3 +1,4 @@
+import { api, refundURL } from '../../services/api';
 import React, { useState, useEffect } from 'react';
 // This imports icons from the Lucide React icon library.
 import {
@@ -33,6 +34,25 @@ export default function Sidebar({
     onSelectItem,
     onLogout,
 }: SidebarProps){
+    const [refundCount, setRefundCount] = useState(0);
+    useEffect(() => {
+        let mounted=true;
+        const refresh = async () => {
+            if (document.hidden) return;
+            try {
+                const response = await api.get('/count', { baseURL: refundURL });
+                if (mounted) setRefundCount(response.data.data);
+            } catch { /* Retain the last count during outages. */ }
+        };
+        void refresh();
+        const timer = window.setInterval(refresh, 30000);
+        window.addEventListener('refund-change', refresh);
+        return () => {
+            mounted=false;
+            window.clearInterval(timer);
+            window.removeEventListener('refund-change', refresh);
+        };
+    }, []);
     const [currentActive, setCurrentActive] = useState(activeItem);
 
     useEffect(() => {
@@ -129,6 +149,7 @@ export default function Sidebar({
                           }`}
                         />
                         <span>{item.label}</span>
+                        {item.id==='Payments' && refundCount>0 && <span aria-live="polite" title="Open refunds" className="rounded-full bg-amber-100 px-2 text-xs text-amber-800">{refundCount}</span>}
                       </div>
                       {/* Green active dot indicator */}
                       {isActive && (

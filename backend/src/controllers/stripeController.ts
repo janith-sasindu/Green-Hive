@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 ﻿import { Request, Response } from 'express';
 import { RowDataPacket } from 'mysql2';
 import Stripe from 'stripe';
+import { applyRefund } from './refunds';
 import { sandbox } from '../config/stripe';
 import { pool } from '../config/db';
 import { MarketplaceRequest } from '../middleware/marketplaceAuth';
@@ -106,7 +108,23 @@ async function reconcile(intent: Stripe.PaymentIntent) {
     const [rows] = await conn.query<RowDataPacket[]>(
       'SELECT *, expires_at <= NOW() AS expired FROM stripe_checkouts WHERE intent_id=? FOR UPDATE', [intent.id]);
     const row = rows[0];
-    if (!row) return { status: 'unknown' };
+    // Only a second successful intent for the SAME checkout is a duplicate.
+    // Distinct orders for identical quantities must never be auto-refunded.
+    if (!row) {
+      if (intent.status !== 'succeeded' || !intent.metadata.checkoutId) return {status:'unknown'};
+      const [originals] = await conn.execute<RowDataPacket[]>(
+        'SELECT * FROM stripe_checkouts WHERE id=? FOR UPDATE',[intent.metadata.checkoutId]);
+      const original = originals[0];
+      if (!original?.payment_id || original.intent_id===intent.id) return {status:'unknown'};
+      verifyPayment({...original, intent_id:intent.id} as RowDataPacket,intent);
+      await conn.execute(`INSERT INTO stripe_checkouts
+        (id,seller_id,resource_key,payee_id,quantity,amount_minor,payload,intent_id,status,failure_reason,expires_at)
+        VALUES (?,?,?,?,?,?,?,?,'refund_required','Duplicate payment',NOW())`,
+        [randomUUID(),original.seller_id,original.resource_key,original.payee_id,original.quantity,
+          intent.amount,JSON.stringify({duplicateOf:original.id}),intent.id]);
+      return {status:'refund_required'};
+    }
+    if (row.failure_reason==='Duplicate payment' && !row.payment_id) return {status:row.status};
     verifyPayment(row, intent);
     if (row.status !== 'pending') return { status: row.status, orderId: row.order_id };
     if (intent.status !== 'succeeded') {
@@ -143,6 +161,7 @@ async function refund(intentId: string) {
 }
 
 async function recordRefund(item: Stripe.Refund) {
+  if (await applyRefund(item)) return { status: item.status };
   const status = item.status === 'succeeded' ? 'refunded' :
     ['failed','canceled'].includes(item.status || '') ? 'refund_failed' : 'refund_pending';
   await withTransaction(async conn => {
@@ -159,13 +178,6 @@ async function recordRefund(item: Stripe.Refund) {
   });
   return { status };
 }
-
-export const refundPayment = endpoint(async req => {
-  const [rows] = await pool.execute<RowDataPacket[]>(
-    "SELECT intent_id FROM stripe_checkouts WHERE id=? AND status IN ('paid','refund_required')", [req.params.id]);
-  if (!rows.length) throw new HttpError(409, 'Payment unavailable for refund.');
-  return refund(rows[0].intent_id);
-});
 
 export const checkPayment = (cancel = false) => endpoint(async req => {
   const [rows] = await pool.execute<RowDataPacket[]>('SELECT * FROM stripe_checkouts WHERE id=? AND seller_id=?', [req.params.id, req.user!.id]);

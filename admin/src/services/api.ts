@@ -64,7 +64,7 @@ export const deleteAd = (id: string | number, type: 'selling' | 'requirement') =
 export const getOperations = () => api.get('/operations');
 
 // 7. Payments
-export const refundStripe = (id: string) => api.post('/payments/stripe/' + id + '/refund');
+export const refundURL = API_URL.replace(/\/admin\/?$/, '/refunds/admin');
 export const getPayments = () => api.get('/payments');
 export const releasePayment = (id: string | number) =>
   api.patch(`/payments/${id}/release`);

@@ -257,7 +257,7 @@ export const TransportJobDetailScreen = () => {
           offerToApprove
             ? `${offerToApprove.transporter.name} will deliver this order for ${formatLkr(
                 offerToApprove.proposedCost,
-              )}. Use a Stripe test card. Other offers will be declined after payment succeeds.`
+              )}. Billing country is Sri Lanka. Use a Stripe test card. Other offers will be declined after payment succeeds.`
             : ''
         }
         confirmLabel="Pay and approve"

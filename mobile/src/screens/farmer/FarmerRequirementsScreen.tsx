@@ -110,7 +110,7 @@ export const FarmerRequirementsScreen = ({
       setFulfillModalOpen(false);
       Alert.alert(
         "Offer Submitted!",
-        `Your offer of ${qty} kg @ Rs. ${price}/kg has been recorded in the database. The buyer will review your offer.`
+        `Your offer of ${qty} kg @ Rs. ${price}/kg has been recorded. The buyer will review your offer.`
       );
     } catch (error: any) {
       Alert.alert("Unable to submit offer", error?.response?.data?.message || "Check your connection and try again.");

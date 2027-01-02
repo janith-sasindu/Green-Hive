@@ -47,7 +47,7 @@ export const verifyAdmin = async (
     }
     // Suspensions must take effect before an existing token can release or refund a payment.
     const result = await pool.execute<RowDataPacket[]>(
-      "SELECT id FROM users WHERE id=? AND role='admin' AND status='active'", [decoded.id]
+      "SELECT u.id FROM users u LEFT JOIN admin_accounts a ON a.user_id=u.id WHERE u.id=? AND u.role='admin' AND u.status='active' AND (a.user_id IS NULL OR a.status='active')", [decoded.id]
     ).catch(() => null);
     if (!result) {
       res.status(503).json({ success: false, message: 'Unable to check admin access.' });

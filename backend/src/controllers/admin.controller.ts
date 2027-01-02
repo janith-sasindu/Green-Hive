@@ -247,12 +247,13 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       ORDER BY p.held_at DESC
     `);
     const [checkouts] = await pool.query<RowDataPacket[]>(`
-      SELECT id, intent_id, payment_id, order_id, resource_key, amount_minor, failure_reason,
-        IF(status='pending' AND expires_at<=NOW(),'expired',status) AS status, created_at
-      FROM stripe_checkouts ORDER BY created_at DESC LIMIT 100
+      SELECT id, intent_id, payment_id, amount_minor, status, created_at
+      FROM stripe_checkouts
+      WHERE payment_id IS NOT NULL OR status IN ('refund_required','refund_pending','refund_failed','refunded')
+      ORDER BY created_at DESC
     `);
     // Categorize payments into held vs completed
-    const holdingPayments = payments.filter((p) => p.status === 'Held in Escrow');
+    const holdingPayments = payments.filter((p) => ['Held in Escrow','Disputed'].includes(p.status));
     const completedPayments = payments.filter((p) => p.status === 'Released');
     // Summary calculations
     const totalHeldAmount = holdingPayments.reduce((sum, p) => sum + Number(p.amount), 0);
@@ -267,6 +268,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       checkouts,
       holdingPayments,
       completedPayments,
+      refundedPayments: payments.filter(p => p.status === 'Refunded'),
     });
   } catch (error) {
     console.error('Error fetching payments:', error);
@@ -626,6 +628,7 @@ export const releasePayment = async (req: Request, res: Response): Promise<void>
 
     await connection.beginTransaction();
 
+    await connection.query('SELECT id FROM orders WHERE id=(SELECT order_id FROM payments WHERE id=?) FOR UPDATE',[id]);
     const [payments] = await connection.query<RowDataPacket[]>(
       `SELECT id, order_id, amount, status, payment_type FROM payments WHERE id = ? FOR UPDATE`,
       [id]
