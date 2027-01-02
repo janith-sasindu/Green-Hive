@@ -1,5 +1,17 @@
 export type ChatParticipantRole = 'farmer' | 'seller';
 
+export interface ChatAdContext {
+  kind?: 'product' | 'requirement';
+  id: number;
+  title: string;
+  category?: string | null;
+  pricePerKg: number;
+  quantityAvailable: number;
+  unit: string;
+  location?: string | null;
+  imageUrl?: string | null;
+}
+
 export interface ChatParticipant {
   id: number;
   name: string;
@@ -19,6 +31,7 @@ export interface ChatMessage {
   messageText: string;
   messageType: 'text' | 'image' | 'file';
   attachmentUrl?: string | null;
+  adContext?: ChatAdContext | null;
   isRead: boolean;
   readAt?: string | null;
   createdAt: string;
@@ -40,6 +53,7 @@ export interface ChatConversation {
   sellerId: number;
   participant: ChatParticipant;
   lastMessage: ChatLastMessage | null;
+  adContext?: ChatAdContext | null;
   unreadCount: number;
   lastMessageAt: string;
   createdAt: string;

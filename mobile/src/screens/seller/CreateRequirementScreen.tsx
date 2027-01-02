@@ -18,7 +18,8 @@ const DEADLINE_OPTIONS = [
 ];
 
 const MIN_NAME_LENGTH = 2;
-const MIN_LOCATION_LENGTH = 3;
+const MIN_LOCATION_LENGTH = 5;
+const MAX_LOCATION_LENGTH = 150;
 const MAX_QUANTITY_KG = 100000;
 const MAX_PRICE_PER_KG = 100000;
 const MAX_DESCRIPTION_LENGTH = 300;
@@ -30,13 +31,13 @@ type FieldErrors = Partial<
 export const CreateRequirementScreen = () => {
   const navigation = useSellerNavigation();
   const insets = useSafeAreaInsets();
-  const { profile, createRequirement } = useSeller();
+  const { createRequirement } = useSeller();
 
   const [productName, setProductName] = useState('');
   const [category, setCategory] = useState<ProductCategory>(PRODUCT_CATEGORIES[0]);
   const [quantity, setQuantity] = useState('');
   const [maxBudget, setMaxBudget] = useState('');
-  const [deliveryLocation, setDeliveryLocation] = useState(profile.address);
+  const [deliveryLocation, setDeliveryLocation] = useState('');
   const [deadlineDays, setDeadlineDays] = useState(DEADLINE_OPTIONS[1].days);
   const [description, setDescription] = useState('');
   // Errors appear after the first submit attempt, then update as the seller corrects each field
@@ -54,7 +55,11 @@ export const CreateRequirementScreen = () => {
   else if (quantityKg > MAX_QUANTITY_KG) errors.quantity = `Quantity cannot be more than ${MAX_QUANTITY_KG} kg.`;
   if (maxBudgetPerKg === null) errors.maxBudget = 'Enter the most you will pay per kg.';
   else if (maxBudgetPerKg > MAX_PRICE_PER_KG) errors.maxBudget = `Price cannot be more than Rs. ${MAX_PRICE_PER_KG} per kg.`;
-  if (deliveryLocation.trim().length < MIN_LOCATION_LENGTH) errors.deliveryLocation = 'Enter where the goods are needed.';
+  if (deliveryLocation.trim().length < MIN_LOCATION_LENGTH) {
+    errors.deliveryLocation = 'Enter the exact delivery address (at least 5 characters).';
+  } else if (deliveryLocation.trim().length > MAX_LOCATION_LENGTH) {
+    errors.deliveryLocation = `Delivery address must be ${MAX_LOCATION_LENGTH} characters or fewer.`;
+  }
   if (description.length > MAX_DESCRIPTION_LENGTH) {
     errors.description = `Description must be ${MAX_DESCRIPTION_LENGTH} characters or fewer.`;
   }
@@ -147,11 +152,12 @@ export const CreateRequirementScreen = () => {
           )}
 
           <FormField
-            label="Delivery location"
+            label="Delivery address *"
             icon="map-pin"
             value={deliveryLocation}
             onChangeText={setDeliveryLocation}
-            placeholder="Shop or warehouse address"
+            placeholder="Enter exact delivery address (e.g. No. 45, Main St, Kandy)"
+            maxLength={MAX_LOCATION_LENGTH}
             error={visibleErrors.deliveryLocation}
           />
 

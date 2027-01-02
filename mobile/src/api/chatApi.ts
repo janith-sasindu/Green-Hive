@@ -11,12 +11,19 @@ export const chatApi = {
     return data;
   },
 
-  async openConversation(otherUserId: number): Promise<{
+  async openConversation(
+    otherUserId: number,
+    adContextIds?: { sellingAdId?: number; requirementAdId?: number }
+  ): Promise<{
     success: boolean;
     created: boolean;
     conversation: ChatConversation;
   }> {
-    const { data } = await apiClient.post('/chat/conversations', { otherUserId });
+    const { data } = await apiClient.post('/chat/conversations', {
+      otherUserId,
+      ...(adContextIds?.sellingAdId ? { sellingAdId: adContextIds.sellingAdId } : {}),
+      ...(adContextIds?.requirementAdId ? { requirementAdId: adContextIds.requirementAdId } : {}),
+    });
     return data;
   },
 
@@ -39,6 +46,8 @@ export const chatApi = {
   async sendMessage(payload: {
     conversationId?: number;
     recipientId?: number;
+    sellingAdId?: number;
+    requirementAdId?: number;
     messageText: string;
     messageType?: 'text' | 'image' | 'file';
     attachmentUrl?: string;

@@ -53,6 +53,18 @@ export const ProductDetailScreen = () => {
       initialIsOnline: existingConv?.participant.isOnline ?? false,
       initialLastSeenAt: existingConv?.participant.lastSeenAt ?? null,
       contextLabel: product.productName,
+      adId: product.id,
+      adPreview: {
+        kind: 'product',
+        id: product.id,
+        title: product.productName,
+        category: product.category,
+        pricePerKg: product.unitPriceLkr,
+        quantityAvailable: product.quantityAvailableKg,
+        unit: 'kg',
+        location: product.location,
+        imageUrl: product.imageUrl ?? null,
+      },
     });
   };
 

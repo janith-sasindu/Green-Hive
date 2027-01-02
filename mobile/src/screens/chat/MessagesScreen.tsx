@@ -188,6 +188,31 @@ export const MessagesScreen = ({ onBack, isDark = false }: MessagesScreenProps) 
             </Text>
           </View>
 
+          {item.adContext ? (
+            <View className="mt-1 flex-row items-center">
+              <Ionicons
+                name={item.adContext.kind === 'requirement' ? 'clipboard-outline' : 'leaf-outline'}
+                size={12}
+                color={item.adContext.kind === 'requirement' ? '#1565c0' : '#16A34A'}
+              />
+              <Text
+                className={`ml-1 text-[11px] font-semibold ${
+                  item.adContext.kind === 'requirement'
+                    ? isDark
+                      ? 'text-blue-300'
+                      : 'text-blue-700'
+                    : isDark
+                      ? 'text-emerald-300'
+                      : 'text-emerald-700'
+                }`}
+                numberOfLines={1}
+              >
+                {item.adContext.kind === 'requirement' ? 'Requirement: ' : 'Ad: '}
+                {item.adContext.title}
+              </Text>
+            </View>
+          ) : null}
+
           <View className="mt-1 flex-row items-center justify-between">
             <Text
               className={`flex-1 pr-2 text-[13px] ${

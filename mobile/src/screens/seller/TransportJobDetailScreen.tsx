@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { AppHeader } from '../../components/seller/AppHeader';
@@ -54,6 +54,18 @@ const OfferCard = ({ offer, isLowest, canDecide, onApprove, onReject }: OfferCar
             ★ {offer.transporter.rating.toFixed(1)} · {offer.transporter.completedJobs} jobs · Est.{' '}
             {offer.estimatedDeliveryTime}
           </Text>
+          {offer.transporter.phone ? (
+            <TouchableOpacity
+              onPress={() => void Linking.openURL(`tel:${offer.transporter.phone!.replace(/\s+/g, '')}`)}
+              activeOpacity={0.75}
+              className="mt-1.5 flex-row items-center self-start rounded-lg bg-emerald-50 px-2 py-1 dark:bg-emerald-950/40"
+            >
+              <Feather name="phone" size={12} color="#15803d" />
+              <Text className="ml-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {offer.transporter.phone}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
         <View className="items-end">
           <Text className={`text-lg font-extrabold ${ink.strong}`}>{formatLkr(offer.proposedCost)}</Text>
@@ -154,6 +166,20 @@ export const TransportJobDetailScreen = () => {
                 <Text className={`text-xs ${ink.muted}`}>
                   {assignedOffer.transporter.vehicle} · ★ {assignedOffer.transporter.rating.toFixed(1)}
                 </Text>
+                {assignedOffer.transporter.phone ? (
+                  <TouchableOpacity
+                    onPress={() =>
+                      void Linking.openURL(`tel:${assignedOffer.transporter.phone!.replace(/\s+/g, '')}`)
+                    }
+                    activeOpacity={0.75}
+                    className="mt-1.5 flex-row items-center self-start rounded-lg bg-emerald-50 px-2.5 py-1 dark:bg-emerald-950/40"
+                  >
+                    <Feather name="phone" size={12} color="#15803d" />
+                    <Text className="ml-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      Call {assignedOffer.transporter.phone}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
               <View className="items-end">
                 <Text className={`text-lg font-extrabold ${ink.strong}`}>

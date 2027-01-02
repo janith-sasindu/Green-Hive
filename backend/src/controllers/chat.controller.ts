@@ -20,6 +20,36 @@ function sanitizeMessageText(raw: unknown): string {
   return raw.replace(/\r\n/g, '\n').trim();
 }
 
+function formatAdContext(row: RowDataPacket) {
+  if (row.ad_id && row.ad_title) {
+    return {
+      kind: 'product' as const,
+      id: Number(row.ad_id),
+      title: String(row.ad_title),
+      category: row.ad_category ? String(row.ad_category) : null,
+      pricePerKg: Number(row.ad_price_per_kg ?? 0),
+      quantityAvailable: Number(row.ad_quantity_available ?? 0),
+      unit: String(row.ad_unit || 'kg'),
+      location: row.ad_location ? String(row.ad_location) : null,
+      imageUrl: row.ad_image_url ? String(row.ad_image_url) : null,
+    };
+  }
+  if (row.req_id && row.req_title) {
+    return {
+      kind: 'requirement' as const,
+      id: Number(row.req_id),
+      title: String(row.req_title),
+      category: row.req_category ? String(row.req_category) : null,
+      pricePerKg: Number(row.req_price_per_kg ?? 0),
+      quantityAvailable: Number(row.req_quantity_required ?? 0),
+      unit: String(row.req_unit || 'kg'),
+      location: row.req_location ? String(row.req_location) : null,
+      imageUrl: null,
+    };
+  }
+  return null;
+}
+
 function formatMessageRow(row: RowDataPacket) {
   return {
     id: Number(row.id),
@@ -30,10 +60,58 @@ function formatMessageRow(row: RowDataPacket) {
     messageText: String(row.message_text ?? ''),
     messageType: (row.message_type || 'text') as 'text' | 'image' | 'file',
     attachmentUrl: row.attachment_url ?? null,
+    adContext: formatAdContext(row),
     isRead: Boolean(row.is_read),
     readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
     createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
   };
+}
+
+const AD_SELECT_COLUMNS = `
+  sad.id AS ad_id,
+  sad.title AS ad_title,
+  sad.category AS ad_category,
+  sad.price_per_kg AS ad_price_per_kg,
+  sad.quantity_available AS ad_quantity_available,
+  sad.unit AS ad_unit,
+  sad.location AS ad_location,
+  CASE
+    WHEN sad.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', sad.id, '/image?v=', UNIX_TIMESTAMP(sad.updated_at))
+    ELSE sad.image_url
+  END AS ad_image_url,
+  rad.id AS req_id,
+  rad.title AS req_title,
+  rad.category AS req_category,
+  rad.target_price_per_kg AS req_price_per_kg,
+  rad.quantity_required AS req_quantity_required,
+  rad.unit AS req_unit,
+  rad.location AS req_location
+`;
+
+async function resolveValidFarmerAdId(
+  executor: Pick<PoolConnection, 'execute'>,
+  adId: number | null,
+  farmerId: number
+): Promise<number | null> {
+  if (!adId) return null;
+  const [rows] = await executor.execute<RowDataPacket[]>(
+    'SELECT id FROM selling_ads WHERE id = ? AND farmer_id = ? LIMIT 1',
+    [adId, farmerId]
+  );
+  return rows.length > 0 ? Number(rows[0].id) : null;
+}
+
+async function resolveValidSellerRequirementId(
+  executor: Pick<PoolConnection, 'execute'>,
+  requirementId: number | null,
+  sellerId: number
+): Promise<number | null> {
+  if (!requirementId) return null;
+  const [rows] = await executor.execute<RowDataPacket[]>(
+    'SELECT id FROM requirement_ads WHERE id = ? AND seller_id = ? LIMIT 1',
+    [requirementId, sellerId]
+  );
+  return rows.length > 0 ? Number(rows[0].id) : null;
 }
 
 async function fetchConversationSummaryForUser(
@@ -66,6 +144,7 @@ async function fetchConversationSummaryForUser(
        lm.sender_id AS last_msg_sender_id,
        lm.is_read AS last_msg_is_read,
        lm.created_at AS last_msg_created_at,
+       ${AD_SELECT_COLUMNS},
        (
          SELECT COUNT(*)
          FROM messages um
@@ -94,6 +173,8 @@ async function fetchConversationSummaryForUser(
        GROUP BY c2.id
      ) lm_ref ON lm_ref.conversation_id = c.id
      LEFT JOIN messages lm ON lm.id = lm_ref.last_msg_id
+     LEFT JOIN selling_ads sad ON sad.id = c.selling_ad_id
+     LEFT JOIN requirement_ads rad ON rad.id = c.requirement_ad_id
      WHERE c.id = ?
        AND (c.farmer_id = ? OR c.seller_id = ?)
      LIMIT 1`,
@@ -134,6 +215,7 @@ async function fetchConversationSummaryForUser(
       : null,
     unreadCount: Number(r.unread_count ?? 0),
     isDeleted: Boolean(r.is_deleted),
+    adContext: formatAdContext(r),
     lastMessageAt: r.last_msg_created_at
       ? new Date(r.last_msg_created_at).toISOString()
       : r.last_message_at
@@ -174,6 +256,7 @@ export const listConversations = async (req: MarketplaceRequest, res: Response) 
          lm.sender_id AS last_msg_sender_id,
          lm.is_read AS last_msg_is_read,
          lm.created_at AS last_msg_created_at,
+         ${AD_SELECT_COLUMNS},
          (
            SELECT COUNT(*)
            FROM messages um
@@ -202,6 +285,8 @@ export const listConversations = async (req: MarketplaceRequest, res: Response) 
          GROUP BY c2.id
        ) lm_ref ON lm_ref.conversation_id = c.id
        LEFT JOIN messages lm ON lm.id = lm_ref.last_msg_id
+       LEFT JOIN selling_ads sad ON sad.id = c.selling_ad_id
+       LEFT JOIN requirement_ads rad ON rad.id = c.requirement_ad_id
        WHERE (c.farmer_id = ? OR c.seller_id = ?)
          AND COALESCE(cus.is_deleted, 0) = 0
        ORDER BY COALESCE(lm.created_at, c.last_message_at, c.created_at) DESC, c.id DESC`,
@@ -238,6 +323,7 @@ export const listConversations = async (req: MarketplaceRequest, res: Response) 
             }
           : null,
         unreadCount: Number(r.unread_count ?? 0),
+        adContext: formatAdContext(r),
         lastMessageAt: r.last_msg_created_at
           ? new Date(r.last_msg_created_at).toISOString()
           : r.last_message_at
@@ -278,6 +364,8 @@ export const findOrCreateConversation = async (req: MarketplaceRequest, res: Res
       req.body?.targetUserId ??
       (userRole === 'seller' ? req.body?.farmerId : req.body?.sellerId);
     const otherUserId = toPositiveInt(rawOtherId);
+    const requestedAdId = toPositiveInt(req.body?.sellingAdId ?? req.body?.adId);
+    const requestedReqAdId = toPositiveInt(req.body?.requirementAdId);
 
     if (!otherUserId || otherUserId === userId) {
       return res.status(400).json({
@@ -302,6 +390,12 @@ export const findOrCreateConversation = async (req: MarketplaceRequest, res: Res
 
     const farmerId = userRole === 'farmer' ? userId : otherUserId;
     const sellerId = userRole === 'seller' ? userId : otherUserId;
+    const validAdId =
+      userRole === 'seller' ? await resolveValidFarmerAdId(pool, requestedAdId, farmerId) : null;
+    const validReqAdId =
+      userRole === 'farmer'
+        ? await resolveValidSellerRequirementId(pool, requestedReqAdId, sellerId)
+        : null;
 
     const conn = await pool.getConnection();
     try {
@@ -316,12 +410,26 @@ export const findOrCreateConversation = async (req: MarketplaceRequest, res: Res
       let created = false;
       if (existingRows.length > 0) {
         conversationId = Number(existingRows[0].id);
+        if (validAdId) {
+          await conn.execute(
+            'UPDATE conversations SET selling_ad_id = ?, requirement_ad_id = NULL WHERE id = ?',
+            [validAdId, conversationId]
+          );
+        } else if (validReqAdId) {
+          await conn.execute(
+            'UPDATE conversations SET requirement_ad_id = ?, selling_ad_id = NULL WHERE id = ?',
+            [validReqAdId, conversationId]
+          );
+        }
       } else {
         const [insertResult] = await conn.execute<ResultSetHeader>(
-          `INSERT INTO conversations (farmer_id, seller_id)
-           VALUES (?, ?)
-           ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
-          [farmerId, sellerId]
+          `INSERT INTO conversations (farmer_id, seller_id, selling_ad_id, requirement_ad_id)
+           VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             id = LAST_INSERT_ID(id),
+             selling_ad_id = COALESCE(VALUES(selling_ad_id), selling_ad_id),
+             requirement_ad_id = COALESCE(VALUES(requirement_ad_id), requirement_ad_id)`,
+          [farmerId, sellerId, validAdId, validReqAdId]
         );
         conversationId = insertResult.insertId;
         created = true;
@@ -399,19 +507,22 @@ export const getConversationMessages = async (req: MarketplaceRequest, res: Resp
     const params: Array<number> = [conversationId, clearedBeforeId];
     let beforeClause = '';
     if (beforeId) {
-      beforeClause = 'AND id < ?';
+      beforeClause = 'AND m.id < ?';
       params.push(beforeId);
     }
     const safeLimitPlusOne = Math.max(2, Math.min(limit + 1, 101));
 
     const [rows] = await pool.execute<RowDataPacket[]>(
-      `SELECT id, conversation_id, sender_id, receiver_id, client_message_id,
-              message_text, message_type, attachment_url, is_read, read_at, created_at
-       FROM messages
-       WHERE conversation_id = ?
-         AND id > ?
+      `SELECT m.id, m.conversation_id, m.sender_id, m.receiver_id, m.client_message_id,
+              m.message_text, m.message_type, m.attachment_url, m.is_read, m.read_at, m.created_at,
+              ${AD_SELECT_COLUMNS}
+       FROM messages m
+       LEFT JOIN selling_ads sad ON sad.id = m.selling_ad_id
+       LEFT JOIN requirement_ads rad ON rad.id = m.requirement_ad_id
+       WHERE m.conversation_id = ?
+         AND m.id > ?
          ${beforeClause}
-       ORDER BY id DESC
+       ORDER BY m.id DESC
        LIMIT ${safeLimitPlusOne}`,
       params
     );
@@ -471,6 +582,8 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
 
     const reqConvId = toPositiveInt(req.body?.conversationId);
     const reqRecipientId = toPositiveInt(req.body?.recipientId);
+    const requestedAdId = toPositiveInt(req.body?.sellingAdId ?? req.body?.adId);
+    const requestedReqAdId = toPositiveInt(req.body?.requirementAdId);
 
     if (!reqConvId && !reqRecipientId) {
       return res.status(400).json({
@@ -482,6 +595,8 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
     const conn = await pool.getConnection();
     let conversationId = reqConvId ?? 0;
     let receiverId = 0;
+    let validAdId: number | null = null;
+    let validReqAdId: number | null = null;
 
     try {
       await conn.beginTransaction();
@@ -503,6 +618,11 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
           return res.status(403).json({ success: false, message: 'Access denied.' });
         }
         receiverId = farmerId === senderId ? sellerId : farmerId;
+        if (senderRole === 'seller' && requestedAdId) {
+          validAdId = await resolveValidFarmerAdId(conn, requestedAdId, farmerId);
+        } else if (senderRole === 'farmer' && requestedReqAdId) {
+          validReqAdId = await resolveValidSellerRequirementId(conn, requestedReqAdId, sellerId);
+        }
       } else {
         receiverId = reqRecipientId!;
         if (receiverId === senderId) {
@@ -523,21 +643,32 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
         }
         const farmerId = senderRole === 'farmer' ? senderId : receiverId;
         const sellerId = senderRole === 'seller' ? senderId : receiverId;
+        if (senderRole === 'seller' && requestedAdId) {
+          validAdId = await resolveValidFarmerAdId(conn, requestedAdId, farmerId);
+        } else if (senderRole === 'farmer' && requestedReqAdId) {
+          validReqAdId = await resolveValidSellerRequirementId(conn, requestedReqAdId, sellerId);
+        }
         const [insertConv] = await conn.execute<ResultSetHeader>(
-          `INSERT INTO conversations (farmer_id, seller_id)
-           VALUES (?, ?)
-           ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`,
-          [farmerId, sellerId]
+          `INSERT INTO conversations (farmer_id, seller_id, selling_ad_id, requirement_ad_id)
+           VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             id = LAST_INSERT_ID(id),
+             selling_ad_id = COALESCE(VALUES(selling_ad_id), selling_ad_id),
+             requirement_ad_id = COALESCE(VALUES(requirement_ad_id), requirement_ad_id)`,
+          [farmerId, sellerId, validAdId, validReqAdId]
         );
         conversationId = insertConv.insertId;
       }
 
       if (clientMessageId) {
         const [dupRows] = await conn.execute<RowDataPacket[]>(
-          `SELECT id, conversation_id, sender_id, receiver_id, client_message_id,
-                  message_text, message_type, attachment_url, is_read, read_at, created_at
-           FROM messages
-           WHERE conversation_id = ? AND sender_id = ? AND client_message_id = ?
+          `SELECT m.id, m.conversation_id, m.sender_id, m.receiver_id, m.client_message_id,
+                  m.message_text, m.message_type, m.attachment_url, m.is_read, m.read_at, m.created_at,
+                  ${AD_SELECT_COLUMNS}
+           FROM messages m
+           LEFT JOIN selling_ads sad ON sad.id = m.selling_ad_id
+           LEFT JOIN requirement_ads rad ON rad.id = m.requirement_ad_id
+           WHERE m.conversation_id = ? AND m.sender_id = ? AND m.client_message_id = ?
            LIMIT 1`,
           [conversationId, senderId, clientMessageId]
         );
@@ -553,17 +684,20 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
       }
 
       const [insertMsg] = await conn.execute<ResultSetHeader>(
-        `INSERT INTO messages (conversation_id, sender_id, receiver_id, client_message_id, message_text, message_type, attachment_url)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [conversationId, senderId, receiverId, clientMessageId, messageText, messageType, attachmentUrl]
+        `INSERT INTO messages (conversation_id, sender_id, receiver_id, selling_ad_id, requirement_ad_id, client_message_id, message_text, message_type, attachment_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [conversationId, senderId, receiverId, validAdId, validReqAdId, clientMessageId, messageText, messageType, attachmentUrl]
       );
 
       const preview = messageText.slice(0, 240);
       await conn.execute(
         `UPDATE conversations
-         SET last_message_preview = ?, last_message_at = CURRENT_TIMESTAMP
+         SET last_message_preview = ?,
+             last_message_at = CURRENT_TIMESTAMP,
+             selling_ad_id = CASE WHEN ? IS NOT NULL THEN ? WHEN ? IS NOT NULL THEN NULL ELSE selling_ad_id END,
+             requirement_ad_id = CASE WHEN ? IS NOT NULL THEN ? WHEN ? IS NOT NULL THEN NULL ELSE requirement_ad_id END
          WHERE id = ?`,
-        [preview, conversationId]
+        [preview, validAdId, validAdId, validReqAdId, validReqAdId, validReqAdId, validAdId, conversationId]
       );
 
       // Re-open conversation for both participants so incoming messages surface even if previously deleted.
@@ -577,9 +711,13 @@ export const sendMessage = async (req: MarketplaceRequest, res: Response) => {
       }
 
       const [msgRows] = await conn.execute<RowDataPacket[]>(
-        `SELECT id, conversation_id, sender_id, receiver_id, client_message_id,
-                message_text, message_type, attachment_url, is_read, read_at, created_at
-         FROM messages WHERE id = ? LIMIT 1`,
+        `SELECT m.id, m.conversation_id, m.sender_id, m.receiver_id, m.client_message_id,
+                m.message_text, m.message_type, m.attachment_url, m.is_read, m.read_at, m.created_at,
+                ${AD_SELECT_COLUMNS}
+         FROM messages m
+         LEFT JOIN selling_ads sad ON sad.id = m.selling_ad_id
+         LEFT JOIN requirement_ads rad ON rad.id = m.requirement_ad_id
+         WHERE m.id = ? LIMIT 1`,
         [insertMsg.insertId]
       );
 
