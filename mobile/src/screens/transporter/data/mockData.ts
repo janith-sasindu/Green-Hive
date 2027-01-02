@@ -68,6 +68,7 @@ export interface AvailableTransportJob {
     pickupTime: string;
     price: string;
     distance?: string;
+    distanceKm?: number | null;
     farmerName?: string;
     farmerPhone?: string;
     sellerName?: string;

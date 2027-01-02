@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { PoolConnection } from 'mysql2/promise';
 import { pool } from '../config/db';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
+import { ensureTransportLocationColumns, geocodeAddress } from '../utils/locationUtils';
 
 /**
  * Retail Seller module. The server owns the workflow rules (ordering, requirements,
@@ -534,12 +535,29 @@ export async function productCheckout(conn: PoolConnection, sellerId: number, bo
   );
 
   if (deliveryMethod === 'TRANSPORTATION') {
+    await ensureTransportLocationColumns(conn);
     const jobCode = await nextCode(conn, 'transport_jobs', 'job_code', 'TR-', 1000);
     const parsed = new Date(`${transport.requiredDate} ${transport.requiredTime ?? '08:00 AM'}`);
+    const pickupAddress = line.pickup || 'Farm pickup';
+    const dropAddress = String(transport.deliveryLocation).trim();
+    const [pickupCoords, dropCoords] = await Promise.all([
+      geocodeAddress(pickupAddress),
+      geocodeAddress(dropAddress),
+    ]);
     await conn.query(
-      `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, vehicle_type, fee, scheduled_date, status)
-       VALUES (?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
-      [jobCode, newOrderId, line.pickup || 'Farm pickup', String(transport.deliveryLocation).trim(), Number.isNaN(parsed.getTime()) ? new Date() : parsed],
+      `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, pickup_lat, pickup_lng, drop_lat, drop_lng, vehicle_type, fee, scheduled_date, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
+      [
+        jobCode,
+        newOrderId,
+        pickupAddress,
+        dropAddress,
+        pickupCoords?.lat ?? null,
+        pickupCoords?.lng ?? null,
+        dropCoords?.lat ?? null,
+        dropCoords?.lng ?? null,
+        Number.isNaN(parsed.getTime()) ? new Date() : parsed,
+      ],
     );
   }
 

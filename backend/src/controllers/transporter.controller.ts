@@ -5,6 +5,11 @@ import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
 import {
+  ensureTransportLocationColumns,
+  findSriLankaCoordinates,
+  haversineDistanceKm,
+} from '../utils/locationUtils';
+import {
   DEFAULT_TRANSPORTER_PROFILE,
   DEFAULT_BANK_DETAILS,
   BANK_DETAILS_MESSAGES,
@@ -720,7 +725,22 @@ function formatJobSchedule(date: Date | string | null | undefined): {
  */
 export const getAvailableJobs = async (req: Request, res: Response) => {
   try {
-    const { search, minPrice, maxPrice, sortBy } = req.query;
+    await ensureTransportLocationColumns();
+    const { search, area, minPrice, maxPrice, sortBy, lat, lng, radiusKm } = req.query;
+
+    const userLat = lat !== undefined && lat !== '' ? Number(lat) : NaN;
+    const userLng = lng !== undefined && lng !== '' ? Number(lng) : NaN;
+    const hasValidLocation =
+      Number.isFinite(userLat) &&
+      Number.isFinite(userLng) &&
+      userLat >= -90 &&
+      userLat <= 90 &&
+      userLng >= -180 &&
+      userLng <= 180;
+    const parsedRadius =
+      radiusKm !== undefined && radiusKm !== '' ? Number(radiusKm) : NaN;
+    const hasRadiusFilter =
+      hasValidLocation && Number.isFinite(parsedRadius) && parsedRadius > 0;
 
     let query = `
       SELECT 
@@ -729,6 +749,10 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         tj.status,
         tj.pickup_location,
         tj.drop_location,
+        tj.pickup_lat,
+        tj.pickup_lng,
+        tj.drop_lat,
+        tj.drop_lng,
         tj.vehicle_type,
         tj.fee,
         tj.scheduled_date,
@@ -761,6 +785,13 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
       params.push(searchTerm, searchTerm, searchTerm, searchTerm);
     }
 
+    // Selected area filter (pickup or dropoff location)
+    if (area && typeof area === 'string' && area.trim() !== '') {
+      const areaTerm = `%${area.trim()}%`;
+      query += ` AND (tj.pickup_location LIKE ? OR tj.drop_location LIKE ?)`;
+      params.push(areaTerm, areaTerm);
+    }
+
     // Min price filter
     if (minPrice && !isNaN(Number(minPrice))) {
       query += ` AND tj.fee >= ?`;
@@ -786,8 +817,17 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
 
     const [rows] = await pool.query<RowDataPacket[]>(query, params);
 
-    const availableJobs = rows.map((row) => {
+    let availableJobs = rows.map((row) => {
       const schedule = formatJobSchedule(row.scheduled_date);
+      const pickupCoords =
+        row.pickup_lat != null && row.pickup_lng != null
+          ? { lat: Number(row.pickup_lat), lng: Number(row.pickup_lng) }
+          : findSriLankaCoordinates(row.pickup_location);
+      const distanceKm =
+        hasValidLocation && pickupCoords
+          ? haversineDistanceKm(userLat, userLng, pickupCoords.lat, pickupCoords.lng)
+          : null;
+
       return {
         id: row.job_code || `#TR-${row.id}`,
         dbId: row.id,
@@ -804,7 +844,8 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         pickupTime: schedule.combinedStr,
         price: `Rs. ${Number(row.fee).toLocaleString()}`,
         rawFee: Number(row.fee),
-        distance: 'Approx. 95 km',
+        distance: distanceKm !== null ? `${distanceKm} km away` : 'Approx. 95 km',
+        distanceKm,
         vehicleType: row.vehicle_type || '',
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
@@ -818,6 +859,21 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         createdAt: row.created_at,
       };
     });
+
+    if (hasRadiusFilter) {
+      availableJobs = availableJobs.filter(
+        (job) => job.distanceKm !== null && job.distanceKm <= parsedRadius
+      );
+    }
+
+    if (sortBy === 'nearest' || (hasValidLocation && !sortBy)) {
+      availableJobs.sort((a, b) => {
+        if (a.distanceKm === null && b.distanceKm === null) return 0;
+        if (a.distanceKm === null) return 1;
+        if (b.distanceKm === null) return -1;
+        return a.distanceKm - b.distanceKm;
+      });
+    }
 
     return res.status(200).json({
       success: true,

@@ -1,10 +1,11 @@
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch } from "../../api/client";
 import { confirmAction, performSignOut } from "../../utils/platformAlert";
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
+  TextInput,
   Image,
   TouchableOpacity,
   StatusBar,
@@ -17,6 +18,7 @@ import {
   Switch,
   RefreshControl,
 } from "react-native";
+import * as Location from "expo-location";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { SmoothScrollView } from "../../components/common/SmoothScrollView";
@@ -75,13 +77,38 @@ export const TransporterAvailableJobsScreen = ({
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState("");
 
+  // Live location, area search, and custom radius (km) filter state
+  const [areaSearch, setAreaSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [radiusInput, setRadiusInput] = useState("");
+  const [appliedRadiusKm, setAppliedRadiusKm] = useState<number | null>(null);
+  const [liveCoords, setLiveCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [detectedArea, setDetectedArea] = useState<string>("");
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
+
   // Centralized API Endpoint from data folder
   const BACKEND_URL = TRANSPORTER_API_ENDPOINTS.availableJobs;
 
   const fetchAvailableJobs = useCallback(async () => {
     setFetchError("");
     try {
-      const response = await fetch(BACKEND_URL);
+      const params = new URLSearchParams();
+      if (appliedSearch.trim()) {
+        params.set("search", appliedSearch.trim());
+      }
+      if (liveCoords) {
+        params.set("lat", String(liveCoords.lat));
+        params.set("lng", String(liveCoords.lng));
+        params.set("sortBy", "nearest");
+        if (appliedRadiusKm !== null && appliedRadiusKm > 0) {
+          params.set("radiusKm", String(appliedRadiusKm));
+        }
+      }
+      const queryString = params.toString();
+      const requestUrl = queryString ? `${BACKEND_URL}?${queryString}` : BACKEND_URL;
+
+      const response = await fetch(requestUrl);
       const json = await response.json();
       if (json.success && Array.isArray(json.data)) {
         setAvailableJobs(json.data);
@@ -95,9 +122,102 @@ export const TransporterAvailableJobsScreen = ({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [BACKEND_URL]);
+  }, [BACKEND_URL, appliedSearch, liveCoords, appliedRadiusKm]);
 
   useLiveRefresh(fetchAvailableJobs);
+
+  useEffect(() => {
+    void fetchAvailableJobs();
+  }, [fetchAvailableJobs]);
+
+  const requestLiveLocation = async (): Promise<{ lat: number; lng: number } | null> => {
+    setLocationError("");
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setLocationError("Location permission denied. Enable location access to filter by live radius.");
+        return null;
+      }
+
+      let position = await Location.getLastKnownPositionAsync({});
+      if (!position) {
+        position = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      }
+
+      const coords = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+      };
+      setLiveCoords(coords);
+
+      try {
+        const places = await Location.reverseGeocodeAsync({
+          latitude: coords.lat,
+          longitude: coords.lng,
+        });
+        if (places && places.length > 0) {
+          const place = places[0];
+          const label = [place.city || place.subregion || place.district, place.region]
+            .filter(Boolean)
+            .slice(0, 2)
+            .join(", ");
+          setDetectedArea(label || "Current GPS Location");
+        } else {
+          setDetectedArea("Current GPS Location");
+        }
+      } catch {
+        setDetectedArea("Current GPS Location");
+      }
+
+      return coords;
+    } catch {
+      setLocationError("Unable to detect your GPS location right now. Check GPS and try again.");
+      return null;
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const parseRadiusKm = (raw: string): number | null => {
+    const cleaned = raw.trim();
+    if (!cleaned) return null;
+    const value = Number(cleaned);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return value;
+  };
+
+  const handleApplyLocationFilter = async (overrideRadius?: number | null) => {
+    setLocationError("");
+    const nextSearch = areaSearch.trim();
+    setAppliedSearch(nextSearch);
+
+    const parsedRadius =
+      overrideRadius !== undefined ? overrideRadius : parseRadiusKm(radiusInput);
+    if (overrideRadius === undefined && radiusInput.trim() !== "" && parsedRadius === null) {
+      setLocationError("Enter a valid positive radius in km (e.g. 15 or 25).");
+      return;
+    }
+
+    if (parsedRadius !== null && !liveCoords) {
+      const coords = await requestLiveLocation();
+      if (!coords) return;
+    }
+
+    setAppliedRadiusKm(parsedRadius);
+  };
+
+  const handleClearLocationFilter = () => {
+    setAreaSearch("");
+    setAppliedSearch("");
+    setRadiusInput("");
+    setAppliedRadiusKm(null);
+    setLiveCoords(null);
+    setDetectedArea("");
+    setLocationError("");
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -361,8 +481,159 @@ export const TransporterAvailableJobsScreen = ({
         }
       >
         <View style={{ maxWidth: 640, width: "100%", alignSelf: "center" }}>
+          {/* Search Area & Live Location Radius Filter Card */}
+          <View className="mx-4 sm:mx-5 mt-2 mb-2 rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 p-3.5 sm:p-4 shadow-xs">
+            {/* Area / Crop search row */}
+            <View className="flex-row items-center rounded-2xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 px-3 py-2">
+              <Ionicons name="search-outline" size={18} color={colors.iconMuted} />
+              <TextInput
+                value={areaSearch}
+                onChangeText={setAreaSearch}
+                onSubmitEditing={() => { void handleApplyLocationFilter(); }}
+                returnKeyType="search"
+                placeholder="Search area, city, or crop (e.g. Kandy, Cabbage)..."
+                placeholderTextColor="#9CA3AF"
+                className="flex-1 ml-2 text-xs sm:text-sm font-medium text-gray-900 dark:text-white p-0"
+              />
+              {areaSearch.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setAreaSearch("");
+                    setAppliedSearch("");
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="close-circle" size={17} color={colors.iconMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Live GPS Location row */}
+            <View className="mt-2.5 flex-row items-center justify-between gap-2">
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => { void requestLiveLocation(); }}
+                disabled={locating}
+                className={`flex-1 flex-row items-center rounded-xl border px-3 py-2 ${
+                  liveCoords
+                    ? "border-emerald-300 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-950/40"
+                    : "border-amber-200 bg-amber-50 dark:border-amber-800/60 dark:bg-amber-950/30"
+                }`}
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color="#E68A00" />
+                ) : (
+                  <Ionicons
+                    name={liveCoords ? "navigate" : "locate-outline"}
+                    size={16}
+                    color={liveCoords ? "#16A34A" : "#D97706"}
+                  />
+                )}
+                <Text
+                  numberOfLines={1}
+                  className={`ml-2 flex-1 text-xs font-bold ${
+                    liveCoords
+                      ? "text-emerald-800 dark:text-emerald-300"
+                      : "text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  {locating
+                    ? "Getting live location..."
+                    : liveCoords
+                      ? `Live: ${detectedArea || "GPS Active"}`
+                      : "Use My Live Location"}
+                </Text>
+              </TouchableOpacity>
+
+              {(liveCoords || appliedSearch || appliedRadiusKm !== null) && (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={handleClearLocationFilter}
+                  className="rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700 px-3 py-2"
+                >
+                  <Text className="text-xs font-semibold text-gray-600 dark:text-slate-300">
+                    Reset
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Custom typed Radius (km) + Quick Presets */}
+            <View className="mt-2.5 flex-row items-center gap-2">
+              <View className="flex-1 flex-row items-center rounded-xl border border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-900 px-3 py-2">
+                <Ionicons name="radio-outline" size={16} color={colors.iconMuted} />
+                <TextInput
+                  value={radiusInput}
+                  onChangeText={(text) => {
+                    const sanitized = text.replace(/[^0-9.]/g, "");
+                    setRadiusInput(sanitized);
+                    if (locationError) setLocationError("");
+                  }}
+                  onSubmitEditing={() => { void handleApplyLocationFilter(); }}
+                  keyboardType="decimal-pad"
+                  placeholder="Type radius (e.g. 25)"
+                  placeholderTextColor="#9CA3AF"
+                  className="flex-1 ml-2 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white p-0"
+                />
+                <Text className="text-xs font-bold text-gray-500 dark:text-slate-400 ml-1">
+                  km
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => { void handleApplyLocationFilter(); }}
+                className="rounded-xl bg-[#E68A00] px-4 py-2.5"
+              >
+                <Text className="text-xs font-bold text-white">Filter</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Quick radius chips */}
+            <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
+              {[
+                { label: "All", value: null },
+                { label: "10 km", value: 10 },
+                { label: "25 km", value: 25 },
+                { label: "50 km", value: 50 },
+                { label: "100 km", value: 100 },
+              ].map((preset) => {
+                const active = appliedRadiusKm === preset.value;
+                return (
+                  <TouchableOpacity
+                    key={preset.label}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      setRadiusInput(preset.value ? String(preset.value) : "");
+                      void handleApplyLocationFilter(preset.value);
+                    }}
+                    className={`rounded-full border px-2.5 py-1 ${
+                      active
+                        ? "border-[#E68A00] bg-amber-50 dark:bg-amber-950/40"
+                        : "border-gray-200 dark:border-slate-600 bg-gray-50 dark:bg-slate-700/50"
+                    }`}
+                  >
+                    <Text
+                      className={`text-[11px] font-semibold ${
+                        active
+                          ? "text-[#D97706] dark:text-amber-300"
+                          : "text-gray-600 dark:text-slate-300"
+                      }`}
+                    >
+                      {preset.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {locationError ? (
+              <Text className="mt-2 text-xs font-medium text-red-500">{locationError}</Text>
+            ) : null}
+          </View>
+
           {/* Subtitle count banner */}
-        <View className="px-4 sm:px-5 pt-2 pb-2">
+        <View className="px-4 sm:px-5 pt-1 pb-2">
           <Text
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -371,7 +642,11 @@ export const TransporterAvailableJobsScreen = ({
               isSmallDevice ? "text-[12px]" : "text-[13.5px]"
             }`}
           >
-            {AVAILABLE_JOBS_HEADER.countSubtitle(availableJobs.length)}
+            {liveCoords && appliedRadiusKm
+              ? `${availableJobs.length} ${availableJobs.length === 1 ? "job" : "jobs"} within ${appliedRadiusKm} km${
+                  detectedArea ? ` near ${detectedArea}` : ""
+                }`
+              : AVAILABLE_JOBS_HEADER.countSubtitle(availableJobs.length)}
           </Text>
         </View>
 
@@ -411,7 +686,7 @@ export const TransporterAvailableJobsScreen = ({
                 shadowOffset: { width: 0, height: 2 },
               }}
             >
-              {/* Header row: Job ID & Open Pill Badge */}
+              {/* Header row: Job ID, Distance Badge & Open Pill Badge */}
               <View className="flex-row items-center justify-between mb-1.5">
                 <Text
                   className={`font-semibold text-gray-400 dark:text-slate-400 ${
@@ -421,10 +696,20 @@ export const TransporterAvailableJobsScreen = ({
                 >
                   {job.id}
                 </Text>
-                <View className="rounded-full bg-amber-100/70 dark:bg-amber-500/20 px-2.5 py-0.5">
-                  <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                    {job.status}
-                  </Text>
+                <View className="flex-row items-center gap-1.5">
+                  {job.distanceKm != null ? (
+                    <View className="flex-row items-center rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5">
+                      <Ionicons name="navigate" size={11} color="#16A34A" />
+                      <Text className="ml-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {job.distanceKm} km
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View className="rounded-full bg-amber-100/70 dark:bg-amber-500/20 px-2.5 py-0.5">
+                    <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                      {job.status}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
