@@ -46,7 +46,6 @@ export const SUBMIT_OFFER_TEXTS = {
 export const SUBMIT_OFFER_PLACEHOLDERS = {
   cost: "e.g. 2000",
   notes: "Vehicle type, cool chain capability, cargo care notes...",
-  defaultDeliveryTime: "Tomorrow · 07:00 AM",
 };
 
 export const SUBMIT_OFFER_MESSAGES = {

@@ -25,6 +25,9 @@ import {
 } from "../../components/common";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
 import { TransporterEmptyJobState } from "./TransporterEmptyJobState";
+import { DeliveryPicker } from "./DeliveryPicker";
+import { earliestDelivery } from "../../utils/deliveryEstimate";
+import { formatDateTime } from "../../utils/format";
 
 // Data
 import {
@@ -87,7 +90,7 @@ export const TransporterSubmitOfferScreen: React.FC<
     const [profile, setProfile] = useState<TransporterProfile>(MOCK_TRANSPORTER_PROFILE);
     const [cost, setCost] = useState("");
     const [costError, setCostError] = useState("");
-    const [deliveryTime, setDeliveryTime] = useState("");
+    const [deliveryTime, setDeliveryTime] = useState<Date | null>(null);
     const [notes, setNotes] = useState("");
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -160,7 +163,7 @@ export const TransporterSubmitOfferScreen: React.FC<
       setIsSubmitted(false);
       setCost("");
       setCostError("");
-      setDeliveryTime("");
+      setDeliveryTime(null);
       setNotes("");
     }, [job?.id]);
 
@@ -200,6 +203,9 @@ export const TransporterSubmitOfferScreen: React.FC<
       }
       return `${defaultFallbackJob.pickupDate} at ${defaultFallbackJob.pickupRequiredTime}`;
     };
+
+    const pickupTime = getTimeString(job);
+    const deliveryError = "Select a future delivery time after the scheduled pickup.";
 
     const getPickupAddress = (targetJob: AvailableTransportJob) => {
       return (
@@ -286,9 +292,13 @@ export const TransporterSubmitOfferScreen: React.FC<
 
       // Clear error
       setCostError("");
+      if (deliveryTime && deliveryTime < earliestDelivery(pickupTime)) {
+        showAlert("Check delivery time", deliveryError);
+        return;
+      }
       setIsSubmitting(true);
 
-      const estDelivery = deliveryTime.trim() || getTimeString(job);
+      const estDelivery = deliveryTime ? formatDateTime(deliveryTime.toISOString()) : "";
       const noteText = notes.trim();
 
       try {
@@ -580,7 +590,7 @@ export const TransporterSubmitOfferScreen: React.FC<
                   minimumFontScale={0.8}
                   className="text-xs sm:text-[12.5px] text-gray-500 dark:text-slate-400 font-medium flex-1"
                 >
-                  {getTimeString(job)}
+                  {pickupTime}
                 </Text>
               </View>
 
@@ -648,13 +658,16 @@ export const TransporterSubmitOfferScreen: React.FC<
                 <Text className="text-xs sm:text-sm font-bold text-gray-700 dark:text-slate-300 mb-1.5">
                   {SUBMIT_OFFER_TEXTS.formSection.deliveryTimeLabel}
                 </Text>
-                <TextInput
+                <DeliveryPicker
+                  key={job.id}
                   value={deliveryTime}
-                  onChangeText={setDeliveryTime}
-                  placeholder={getTimeString(job) || SUBMIT_OFFER_PLACEHOLDERS.defaultDeliveryTime}
-                  placeholderTextColor={colors.textFaint}
-                  className="w-full rounded-2xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 sm:px-4 py-2.5 sm:py-3 text-sm sm:text-base text-gray-900 dark:text-white font-medium"
+                  pickup={pickupTime}
+                  onChange={setDeliveryTime}
+                  disabled={isSubmitting}
                 />
+                {deliveryTime && deliveryTime < earliestDelivery(pickupTime) && (
+                  <Text accessibilityRole="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">{deliveryError}</Text>
+                )}
               </View>
 
               {/* Field 3: Additional Notes */}

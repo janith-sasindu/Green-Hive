@@ -3,6 +3,7 @@ import { Linking, ScrollView, Text, TouchableOpacity, View } from 'react-native'
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { AppHeader } from '../../components/seller/AppHeader';
+import { InvoiceDownloads } from '../../components/seller/InvoiceDownloads';
 import { useSellerTheme } from '../../components/seller/theme';
 import {
   Card,
@@ -193,6 +194,7 @@ export const TransportJobDetailScreen = () => {
                 )}
               </View>
             </View>
+            {order && <InvoiceDownloads order={order} jobNumber={job.jobNumber} />}
             <View className="mt-4 border-t border-gray-100 pt-4 dark:border-slate-700">
               <Timeline
                 steps={[
