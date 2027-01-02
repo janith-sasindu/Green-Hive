@@ -560,7 +560,6 @@ export const TransporterSubmitOfferScreen: React.FC<
               <View className="flex-row items-start mt-1.5">
                 <View className="h-2 w-2 rounded-full bg-[#EF4444] mr-2.5 mt-1.5 shrink-0" />
                 <Text
-                  numberOfLines={2}
                   className="text-xs sm:text-[13px] text-gray-700 dark:text-slate-300 font-medium flex-1 leading-snug"
                 >
                   {getDeliveryAddress(job)}

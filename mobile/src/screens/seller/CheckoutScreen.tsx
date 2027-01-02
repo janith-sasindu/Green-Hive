@@ -41,12 +41,11 @@ interface CheckoutLine {
   availableKg: number;
   /** Set when the quantity was already agreed in a fulfillment request. */
   fixedQuantityKg?: number;
-  deliveryLocation: string;
 }
 
 /** Resolves what is being paid for: a marketplace advertisement or an accepted fulfillment request. */
 const useCheckoutLine = (source: CheckoutSource): CheckoutLine | null => {
-  const { products, fulfillmentRequests, requirements, profile } = useSeller();
+  const { products, fulfillmentRequests, requirements } = useSeller();
 
   if (source.kind === 'product') {
     const product = products.find((item) => item.id === source.productId);
@@ -59,7 +58,6 @@ const useCheckoutLine = (source: CheckoutSource): CheckoutLine | null => {
       emoji: product.emoji,
       imageUrl: product.imageUrl,
       availableKg: product.quantityAvailableKg,
-      deliveryLocation: profile.address,
     };
   }
 
@@ -74,7 +72,6 @@ const useCheckoutLine = (source: CheckoutSource): CheckoutLine | null => {
     emoji: CATEGORY_EMOJI[requirement.category as ProductCategory] ?? '📦',
     availableKg: request.offeredQuantityKg,
     fixedQuantityKg: request.offeredQuantityKg,
-    deliveryLocation: requirement.deliveryLocation,
   };
 };
 
@@ -142,7 +139,7 @@ export const CheckoutScreen = () => {
     line ? String(Math.min(DEFAULT_QUANTITY_KG, line.availableKg)) : '',
   );
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>('SELF_PICKUP');
-  const [deliveryLocation, setDeliveryLocation] = useState(line?.deliveryLocation ?? '');
+  const [deliveryLocation, setDeliveryLocation] = useState('');
   const [requiredDate, setRequiredDate] = useState(() => toDateString(dateOptions[0]));
   const [requiredTime, setRequiredTime] = useState(TIME_SLOTS[1]);
   const [isPaying, setIsPaying] = useState(false);
@@ -168,7 +165,9 @@ export const CheckoutScreen = () => {
     else if (quantityKg > line.availableKg) quantityError = `Only ${formatKg(line.availableKg)} available.`;
   }
   const locationError =
-    needsTransport && deliveryLocation.trim() === '' ? 'Enter where the goods should be delivered.' : undefined;
+    needsTransport && deliveryLocation.trim().length < 5
+      ? 'Enter the exact delivery address (at least 5 characters).'
+      : undefined;
 
   const productAmount = (quantityKg ?? 0) * line.pricePerKg;
   const canPay = quantityKg !== null && !quantityError && !locationError;
@@ -295,11 +294,12 @@ export const CheckoutScreen = () => {
         {needsTransport ? (
           <Card className="mt-3 p-4">
             <FormField
-              label="Delivery location"
+              label="Delivery address *"
               icon="map-pin"
               value={deliveryLocation}
               onChangeText={setDeliveryLocation}
-              placeholder="Shop or warehouse address"
+              placeholder="Enter exact delivery address (e.g. No. 45, Main St, Kandy)"
+              maxLength={255}
               error={locationError}
             />
             <Text className={`mb-2 text-xs font-semibold ${ink.body}`}>Delivery date</Text>

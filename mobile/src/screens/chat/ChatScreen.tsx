@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Text,
@@ -12,11 +13,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
-import { apiErrorMessage, getActiveUser } from '../../api/client';
+import { apiErrorMessage, getActiveUser, resolveProductImage } from '../../api/client';
 import { chatApi } from '../../api/chatApi';
 import { ChatAvatar } from '../../components/chat/ChatAvatar';
 import { useChat } from '../../context/ChatContext';
-import type { ChatConversation, ChatMessage, ChatParticipantRole } from '../../types/chat';
+import type { ChatAdContext, ChatConversation, ChatMessage, ChatParticipantRole } from '../../types/chat';
 import {
   formatDateSeparator,
   formatLastSeen,
@@ -33,11 +34,65 @@ export interface ChatScreenParams {
   initialIsOnline?: boolean;
   initialLastSeenAt?: string | null;
   contextLabel?: string;
+  adId?: number;
+  requirementAdId?: number;
+  adPreview?: ChatAdContext | null;
 }
 
 type TimelineItem =
   | { kind: 'date'; key: string; label: string }
+  | { kind: 'ad'; key: string; ad: ChatAdContext }
   | { kind: 'message'; key: string; message: ChatMessage };
+
+const AdContextCard = ({ ad }: { ad: ChatAdContext }) => {
+  const isReq = ad.kind === 'requirement';
+  const imageUri = !isReq ? resolveProductImage(ad.imageUrl) : undefined;
+  return (
+    <View
+      className={`my-2 w-full rounded-2xl border p-3 shadow-xs ${
+        isReq
+          ? 'border-blue-200 bg-blue-50/90'
+          : 'border-emerald-200 bg-emerald-50/90'
+      }`}
+    >
+      <View className="flex-row items-center">
+        {imageUri ? (
+          <Image source={{ uri: imageUri }} className="h-12 w-12 rounded-xl" resizeMode="cover" />
+        ) : (
+          <View
+            className={`h-12 w-12 items-center justify-center rounded-xl ${
+              isReq ? 'bg-blue-100' : 'bg-emerald-100'
+            }`}
+          >
+            <Ionicons
+              name={isReq ? 'clipboard-outline' : 'leaf-outline'}
+              size={22}
+              color={isReq ? '#1565c0' : '#166534'}
+            />
+          </View>
+        )}
+        <View className="ml-3 flex-1">
+          <Text
+            className={`text-[11px] font-bold uppercase tracking-wide ${
+              isReq ? 'text-blue-700' : 'text-emerald-700'
+            }`}
+          >
+            {isReq ? 'Requirement Ad Inquiry' : 'Product Ad Inquiry'}
+          </Text>
+          <Text className="text-sm font-bold text-gray-900" numberOfLines={1}>
+            {ad.title}
+          </Text>
+          <Text className="mt-0.5 text-xs font-medium text-gray-600" numberOfLines={1}>
+            Rs. {Number(ad.pricePerKg).toLocaleString()}/{ad.unit || 'kg'} ·{' '}
+            {Number(ad.quantityAvailable).toLocaleString()} {ad.unit || 'kg'}
+            {isReq ? ' needed' : ''}
+            {ad.location ? ` · ${ad.location}` : ''}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+};
 
 export const ChatScreen = () => {
   const navigation = useNavigation<any>();
@@ -73,6 +128,11 @@ export const ChatScreen = () => {
 
   const listRef = useRef<FlatList<TimelineItem> | null>(null);
   const shouldAutoScrollRef = useRef(true);
+  const adAttachedForSessionRef = useRef(false);
+
+  useEffect(() => {
+    adAttachedForSessionRef.current = false;
+  }, [params.adId, params.requirementAdId, params.conversationId, params.otherUserId]);
 
   // Resolve live participant presence from ChatContext conversation list when updated via Socket.IO
   const liveConvFromContext = useMemo(
@@ -92,11 +152,21 @@ export const ChatScreen = () => {
     setLoading(true);
     setLoadError(null);
     try {
+      const adIdsPayload = {
+        ...(params.adId ? { sellingAdId: params.adId } : {}),
+        ...(params.requirementAdId ? { requirementAdId: params.requirementAdId } : {}),
+      };
       let targetConvId = params.conversationId;
       if (!targetConvId && params.otherUserId) {
-        const opened = await openConversationWithUser(params.otherUserId);
+        const opened = await openConversationWithUser(params.otherUserId, adIdsPayload);
         targetConvId = opened.id;
         setConversationInfo(opened);
+      } else if (
+        targetConvId &&
+        params.otherUserId &&
+        (params.adId || params.requirementAdId)
+      ) {
+        await openConversationWithUser(params.otherUserId, adIdsPayload);
       }
       if (!targetConvId) {
         setLoadError('Unable to determine which conversation to open.');
@@ -144,6 +214,8 @@ export const ChatScreen = () => {
   }, [
     params.conversationId,
     params.otherUserId,
+    params.adId,
+    params.requirementAdId,
     openConversationWithUser,
     upsertConversation,
     setActiveConversationId,
@@ -234,12 +306,15 @@ export const ChatScreen = () => {
   const dispatchMessage = async (
     text: string,
     clientMessageId: string,
-    existingTempId?: number
+    existingTempId?: number,
+    adContextIds?: { sellingAdId?: number; requirementAdId?: number }
   ) => {
     try {
       const res = await chatApi.sendMessage({
         conversationId,
         recipientId: conversationId ? undefined : participant.id,
+        sellingAdId: adContextIds?.sellingAdId,
+        requirementAdId: adContextIds?.requirementAdId,
         messageText: text,
         messageType: 'text',
         clientMessageId,
@@ -285,8 +360,26 @@ export const ChatScreen = () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
 
+    const sellingAdIdToSend =
+      isSeller && params.adId && !adAttachedForSessionRef.current ? params.adId : undefined;
+    const requirementAdIdToSend =
+      !isSeller && params.requirementAdId && !adAttachedForSessionRef.current
+        ? params.requirementAdId
+        : undefined;
+    const attachedAdIds =
+      sellingAdIdToSend || requirementAdIdToSend
+        ? { sellingAdId: sellingAdIdToSend, requirementAdId: requirementAdIdToSend }
+        : undefined;
+
+    if (attachedAdIds) {
+      adAttachedForSessionRef.current = true;
+    }
+
     const clientMessageId = `cli-${myUserId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const tempId = -Date.now();
+    const optimisticAdContext = attachedAdIds
+      ? params.adPreview ?? conversationInfo?.adContext ?? null
+      : null;
     const optimistic: ChatMessage = {
       id: tempId,
       conversationId: conversationId ?? 0,
@@ -295,6 +388,7 @@ export const ChatScreen = () => {
       clientMessageId,
       messageText: trimmed,
       messageType: 'text',
+      adContext: optimisticAdContext,
       isRead: false,
       createdAt: new Date().toISOString(),
       deliveryState: 'sending',
@@ -303,7 +397,7 @@ export const ChatScreen = () => {
     shouldAutoScrollRef.current = true;
     setDraft('');
     setMessages((prev) => [...prev, optimistic]);
-    void dispatchMessage(trimmed, clientMessageId, tempId);
+    void dispatchMessage(trimmed, clientMessageId, tempId, attachedAdIds);
   };
 
   const handleRetryMessage = (failedMsg: ChatMessage) => {
@@ -315,12 +409,35 @@ export const ChatScreen = () => {
         m.id === failedMsg.id ? { ...m, clientMessageId, deliveryState: 'sending' } : m
       )
     );
-    void dispatchMessage(failedMsg.messageText, clientMessageId, failedMsg.id);
+    const retryAdIds = failedMsg.adContext
+      ? failedMsg.adContext.kind === 'requirement'
+        ? { requirementAdId: failedMsg.adContext.id }
+        : { sellingAdId: failedMsg.adContext.id }
+      : undefined;
+    void dispatchMessage(
+      failedMsg.messageText,
+      clientMessageId,
+      failedMsg.id,
+      retryAdIds
+    );
   };
+
+  const fallbackConversationAd =
+    conversationInfo?.adContext ?? liveConvFromContext?.adContext ?? params.adPreview ?? null;
 
   const timeline = useMemo<TimelineItem[]>(() => {
     const items: TimelineItem[] = [];
+    const hasMessageLevelAd = messages.some((m) => Boolean(m.adContext));
+    if (messages.length > 0 && !hasMessageLevelAd && fallbackConversationAd) {
+      items.push({
+        kind: 'ad',
+        key: `ad-conv-${fallbackConversationAd.kind || 'product'}-${fallbackConversationAd.id}`,
+        ad: fallbackConversationAd,
+      });
+    }
+
     let lastDay = '';
+    let lastShownAdKey = '';
     for (const msg of messages) {
       const dayKey = getDayKey(msg.createdAt);
       if (dayKey !== lastDay) {
@@ -331,6 +448,17 @@ export const ChatScreen = () => {
           label: formatDateSeparator(msg.createdAt),
         });
       }
+      if (msg.adContext) {
+        const msgAdKey = `${msg.adContext.kind || 'product'}-${msg.adContext.id}`;
+        if (msgAdKey !== lastShownAdKey) {
+          lastShownAdKey = msgAdKey;
+          items.push({
+            kind: 'ad',
+            key: `ad-${msgAdKey}-${msg.id}`,
+            ad: msg.adContext,
+          });
+        }
+      }
       items.push({
         kind: 'message',
         key: msg.clientMessageId ? `msg-${msg.clientMessageId}` : `msg-${msg.id}`,
@@ -338,7 +466,7 @@ export const ChatScreen = () => {
       });
     }
     return items;
-  }, [messages]);
+  }, [messages, fallbackConversationAd]);
 
   const canSend = draft.trim().length > 0;
 
@@ -449,6 +577,11 @@ export const ChatScreen = () => {
             }
             ListEmptyComponent={
               <View className="flex-1 items-center justify-center px-6 py-12">
+                {fallbackConversationAd ? (
+                  <View className="mb-4 w-full">
+                    <AdContextCard ad={fallbackConversationAd} />
+                  </View>
+                ) : null}
                 <View className="mb-3 h-14 w-14 items-center justify-center rounded-full bg-emerald-50">
                   <Ionicons name="chatbubble-ellipses-outline" size={28} color={sentBubbleBg} />
                 </View>
@@ -461,6 +594,9 @@ export const ChatScreen = () => {
               </View>
             }
             renderItem={({ item }) => {
+              if (item.kind === 'ad') {
+                return <AdContextCard ad={item.ad} />;
+              }
               if (item.kind === 'date') {
                 return (
                   <View className="my-3 items-center">

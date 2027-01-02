@@ -26,6 +26,12 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Green Hive to use your location to find nearby transport jobs within your chosen radius."
+        }
+      ],
       ["@stripe/stripe-react-native", { "enableGooglePay": false }]
     ]
   }

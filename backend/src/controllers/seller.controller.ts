@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { PoolConnection } from 'mysql2/promise';
 import { pool } from '../config/db';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
+import { ensureTransportLocationColumns, geocodeAddress } from '../utils/locationUtils';
 
 /**
  * Retail Seller module. The server owns the workflow rules (ordering, requirements,
@@ -150,7 +151,7 @@ async function buildState(sellerId: number) {
   const jobs = jobRows as Row[];
   const jobIds = jobs.map((j) => j.id);
   const [offerRows] = await pool.query(
-    `SELECT t.*, u.name AS transporter_name,
+    `SELECT t.*, u.name AS transporter_name, u.phone AS transporter_phone,
             COALESCE(tp.vehicle_type, '') AS vehicle, COALESCE(tp.rating, 0) AS rating
      FROM transport_offers t
      LEFT JOIN users u ON u.id = t.transporter_id
@@ -160,7 +161,7 @@ async function buildState(sellerId: number) {
   ).catch(async () => {
     // transporter_profiles layout differs between environments; fall back to the user row only
     return pool.query(
-      `SELECT t.*, u.name AS transporter_name, '' AS vehicle, 5 AS rating
+      `SELECT t.*, u.name AS transporter_name, u.phone AS transporter_phone, '' AS vehicle, 5 AS rating
        FROM transport_offers t LEFT JOIN users u ON u.id = t.transporter_id
        WHERE t.job_id IN (?) ORDER BY t.created_at ASC, t.id ASC`,
       [jobIds.length ? jobIds : [0]],
@@ -226,6 +227,7 @@ async function buildState(sellerId: number) {
         transporter: {
           id: t.transporter_id,
           name: t.transporter_name ?? 'Transporter',
+          phone: t.transporter_phone || undefined,
           vehicle: t.vehicle || 'Vehicle on request',
           rating: num(t.rating),
           completedJobs: 0,
@@ -535,12 +537,29 @@ export async function productCheckout(conn: PoolConnection, sellerId: number, bo
   );
 
   if (deliveryMethod === 'TRANSPORTATION') {
+    await ensureTransportLocationColumns(conn);
     const jobCode = await nextCode(conn, 'transport_jobs', 'job_code', 'TR-', 1000);
     const parsed = new Date(`${transport.requiredDate} ${transport.requiredTime ?? '08:00 AM'}`);
+    const pickupAddress = line.pickup || 'Farm pickup';
+    const dropAddress = String(transport.deliveryLocation).trim();
+    const [pickupCoords, dropCoords] = await Promise.all([
+      geocodeAddress(pickupAddress),
+      geocodeAddress(dropAddress),
+    ]);
     await conn.query(
-      `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, vehicle_type, fee, scheduled_date, status)
-       VALUES (?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
-      [jobCode, newOrderId, line.pickup || 'Farm pickup', String(transport.deliveryLocation).trim(), Number.isNaN(parsed.getTime()) ? new Date() : parsed],
+      `INSERT INTO transport_jobs (job_code, order_id, pickup_location, drop_location, pickup_lat, pickup_lng, drop_lat, drop_lng, vehicle_type, fee, scheduled_date, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Any', 0, ?, 'Open')`,
+      [
+        jobCode,
+        newOrderId,
+        pickupAddress,
+        dropAddress,
+        pickupCoords?.lat ?? null,
+        pickupCoords?.lng ?? null,
+        dropCoords?.lat ?? null,
+        dropCoords?.lng ?? null,
+        Number.isNaN(parsed.getTime()) ? new Date() : parsed,
+      ],
     );
   }
 

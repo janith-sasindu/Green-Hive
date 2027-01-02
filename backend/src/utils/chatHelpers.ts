@@ -13,6 +13,8 @@ export async function ensureChatSchema(): Promise<void> {
       id INT AUTO_INCREMENT PRIMARY KEY,
       farmer_id INT NOT NULL,
       seller_id INT NOT NULL,
+      selling_ad_id INT DEFAULT NULL,
+      requirement_ad_id INT DEFAULT NULL,
       last_message_preview VARCHAR(255) DEFAULT NULL,
       last_message_at TIMESTAMP NULL DEFAULT NULL,
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -31,6 +33,8 @@ export async function ensureChatSchema(): Promise<void> {
       conversation_id INT NOT NULL,
       sender_id INT NOT NULL,
       receiver_id INT NOT NULL,
+      selling_ad_id INT DEFAULT NULL,
+      requirement_ad_id INT DEFAULT NULL,
       client_message_id VARCHAR(64) DEFAULT NULL,
       message_text TEXT NOT NULL,
       message_type ENUM('text', 'image', 'file') NOT NULL DEFAULT 'text',
@@ -47,6 +51,27 @@ export async function ensureChatSchema(): Promise<void> {
       CONSTRAINT fk_messages_receiver FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  const [existingCols] = await pool.query<import('mysql2').RowDataPacket[]>(
+    `SELECT TABLE_NAME, COLUMN_NAME
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME IN ('conversations', 'messages')
+       AND COLUMN_NAME IN ('selling_ad_id', 'requirement_ad_id')`
+  );
+  const existingColKeys = new Set(existingCols.map((r) => `${r.TABLE_NAME}.${r.COLUMN_NAME}`));
+  if (!existingColKeys.has('conversations.selling_ad_id')) {
+    await pool.query('ALTER TABLE conversations ADD COLUMN selling_ad_id INT DEFAULT NULL');
+  }
+  if (!existingColKeys.has('conversations.requirement_ad_id')) {
+    await pool.query('ALTER TABLE conversations ADD COLUMN requirement_ad_id INT DEFAULT NULL');
+  }
+  if (!existingColKeys.has('messages.selling_ad_id')) {
+    await pool.query('ALTER TABLE messages ADD COLUMN selling_ad_id INT DEFAULT NULL');
+  }
+  if (!existingColKeys.has('messages.requirement_ad_id')) {
+    await pool.query('ALTER TABLE messages ADD COLUMN requirement_ad_id INT DEFAULT NULL');
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS conversation_user_settings (

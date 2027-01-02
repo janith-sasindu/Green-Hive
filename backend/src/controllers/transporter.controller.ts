@@ -5,6 +5,12 @@ import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { pool } from '../config/db';
 import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../utils/authHelpers';
 import {
+  ensureTransportLocationColumns,
+  findSriLankaCoordinates,
+  formatDurationLabel,
+  getFastestRouteDistances,
+} from '../utils/locationUtils';
+import {
   DEFAULT_TRANSPORTER_PROFILE,
   DEFAULT_BANK_DETAILS,
   BANK_DETAILS_MESSAGES,
@@ -262,7 +268,8 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
        FROM transport_jobs tj
        JOIN orders o ON tj.order_id = o.id
        LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -290,6 +297,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 farmerName: row.farmer_name || '',
                 farmerPhone: row.farmer_phone || '',
                 sellerName: row.seller_name || '',
+                sellerPhone: row.seller_phone || '',
                 pickupDate: activeSchedule.combinedStr,
             };
         }
@@ -308,7 +316,8 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
        FROM transport_jobs tj
        LEFT JOIN orders o ON tj.order_id = o.id
        LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -337,6 +346,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 farmerName: row.farmer_name || '',
                 farmerPhone: row.farmer_phone || '',
                 sellerName: row.seller_name || '',
+                sellerPhone: row.seller_phone || '',
                 specialInstructions: 'Handle with care. Keep covered during transport.',
             };
         });
@@ -721,7 +731,22 @@ function formatJobSchedule(date: Date | string | null | undefined): {
  */
 export const getAvailableJobs = async (req: Request, res: Response) => {
   try {
-    const { search, minPrice, maxPrice, sortBy } = req.query;
+    await ensureTransportLocationColumns();
+    const { search, area, minPrice, maxPrice, sortBy, lat, lng, radiusKm } = req.query;
+
+    const userLat = lat !== undefined && lat !== '' ? Number(lat) : NaN;
+    const userLng = lng !== undefined && lng !== '' ? Number(lng) : NaN;
+    const hasValidLocation =
+      Number.isFinite(userLat) &&
+      Number.isFinite(userLng) &&
+      userLat >= -90 &&
+      userLat <= 90 &&
+      userLng >= -180 &&
+      userLng <= 180;
+    const parsedRadius =
+      radiusKm !== undefined && radiusKm !== '' ? Number(radiusKm) : NaN;
+    const hasRadiusFilter =
+      hasValidLocation && Number.isFinite(parsedRadius) && parsedRadius > 0;
 
     let query = `
       SELECT 
@@ -730,6 +755,10 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         tj.status,
         tj.pickup_location,
         tj.drop_location,
+        tj.pickup_lat,
+        tj.pickup_lng,
+        tj.drop_lat,
+        tj.drop_lng,
         tj.vehicle_type,
         tj.fee,
         tj.scheduled_date,
@@ -739,7 +768,8 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_jobs tj
       JOIN orders o ON tj.order_id = o.id
       LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
@@ -759,6 +789,13 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         u_farmer.name LIKE ?
       )`;
       params.push(searchTerm, searchTerm, searchTerm, searchTerm);
+    }
+
+    // Selected area filter (pickup or dropoff location)
+    if (area && typeof area === 'string' && area.trim() !== '') {
+      const areaTerm = `%${area.trim()}%`;
+      query += ` AND (tj.pickup_location LIKE ? OR tj.drop_location LIKE ?)`;
+      params.push(areaTerm, areaTerm);
     }
 
     // Min price filter
@@ -786,8 +823,25 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
 
     const [rows] = await pool.query<RowDataPacket[]>(query, params);
 
-    const availableJobs = rows.map((row) => {
+    const routeDistances = hasValidLocation
+      ? await getFastestRouteDistances(
+          { lat: userLat, lng: userLng },
+          rows.map((row) =>
+            row.pickup_lat != null && row.pickup_lng != null
+              ? { lat: Number(row.pickup_lat), lng: Number(row.pickup_lng) }
+              : findSriLankaCoordinates(row.pickup_location)
+          )
+        )
+      : [];
+
+    let availableJobs = rows.map((row, index) => {
       const schedule = formatJobSchedule(row.scheduled_date);
+      const routeInfo = hasValidLocation ? routeDistances[index] ?? null : null;
+      const distanceKm = routeInfo ? routeInfo.distanceKm : null;
+      const durationMinutes = routeInfo ? routeInfo.durationMinutes : null;
+      const distanceType = routeInfo ? routeInfo.source : undefined;
+      const durationLabel = formatDurationLabel(durationMinutes);
+
       return {
         id: row.job_code || `#TR-${row.id}`,
         dbId: row.id,
@@ -804,11 +858,18 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         pickupTime: schedule.combinedStr,
         price: `Rs. ${Number(row.fee).toLocaleString()}`,
         rawFee: Number(row.fee),
-        distance: 'Approx. 95 km',
+        distance:
+          distanceKm !== null
+            ? `${distanceKm} km${distanceType === 'route' ? ' route' : ''}${durationLabel ? ` (~${durationLabel})` : ''}`
+            : 'Approx. 95 km',
+        distanceKm,
+        durationMinutes,
+        distanceType,
         vehicleType: row.vehicle_type || '',
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
         sellerName: row.seller_name || '',
+        sellerPhone: row.seller_phone || '',
         specialInstructions: 'Handle with care. Keep covered during transport.',
         farmerRating: 0,
         urgent: DEFAULT_JOB_METADATA.urgent,
@@ -818,10 +879,47 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
       };
     });
 
+    const compareNearest = (
+      a: (typeof availableJobs)[number],
+      b: (typeof availableJobs)[number]
+    ) => {
+      if (a.distanceKm === null && b.distanceKm === null) return 0;
+      if (a.distanceKm === null) return 1;
+      if (b.distanceKm === null) return -1;
+      return a.distanceKm - b.distanceKm;
+    };
+
+    if (hasRadiusFilter) {
+      const inRadiusJobs = availableJobs
+        .filter((job) => job.distanceKm !== null && job.distanceKm <= parsedRadius)
+        .sort(compareNearest);
+
+      const outsideRadiusJobs = availableJobs
+        .filter((job) => job.distanceKm === null || job.distanceKm > parsedRadius)
+        .sort(compareNearest);
+
+      return res.status(200).json({
+        success: true,
+        totalCount: inRadiusJobs.length,
+        data: inRadiusJobs,
+        outsideRadiusJobs,
+        radiusApplied: true,
+        radiusKm: parsedRadius,
+        inRadiusCount: inRadiusJobs.length,
+        outsideRadiusCount: outsideRadiusJobs.length,
+      });
+    }
+
+    if (sortBy === 'nearest' || (hasValidLocation && !sortBy)) {
+      availableJobs.sort(compareNearest);
+    }
+
     return res.status(200).json({
       success: true,
       totalCount: availableJobs.length,
       data: availableJobs,
+      outsideRadiusJobs: [],
+      radiusApplied: false,
     });
   } catch (error: any) {
     console.error('Error fetching available jobs:', error);
@@ -1071,7 +1169,8 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_offers tof
       JOIN transport_jobs tj ON tof.job_id = tj.id
       JOIN orders o ON tj.order_id = o.id
@@ -1118,6 +1217,7 @@ export const getMyOffers = async (req: AuthenticatedRequest, res: Response) => {
         submittedDate,
         status: row.offer_status,
         sellerName: row.seller_name || '',
+        sellerPhone: row.seller_phone || '',
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
         pickupLocation: row.pickup_location,
@@ -1245,7 +1345,8 @@ export const getLatestOffer = async (req: AuthenticatedRequest, res: Response) =
         o.quantity,
         u_farmer.name AS farmer_name,
         u_farmer.phone AS farmer_phone,
-        u_seller.name AS seller_name
+        u_seller.name AS seller_name,
+        u_seller.phone AS seller_phone
       FROM transport_offers tof
       JOIN transport_jobs tj ON tof.job_id = tj.id
       JOIN orders o ON tj.order_id = o.id

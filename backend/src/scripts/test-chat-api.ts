@@ -41,13 +41,79 @@ function createInMemoryChatDb() {
     messages: [] as any[],
     settings: [] as any[],
     presence: [] as any[],
+    sellingAds: [
+      {
+        id: 501,
+        farmer_id: 101,
+        title: 'Fresh Cabbage',
+        category: 'Vegetables',
+        price_per_kg: 120,
+        quantity_available: 300,
+        unit: 'kg',
+        location: 'Nuwara Eliya',
+        image_url: null,
+      },
+    ],
+    requirementAds: [
+      {
+        id: 701,
+        seller_id: 202,
+        title: 'Red Onions Needed',
+        category: 'Vegetables',
+        target_price_per_kg: 280,
+        quantity_required: 150,
+        unit: 'kg',
+        location: 'Colombo',
+      },
+    ],
+  };
+
+  const attachAdFields = (adId: number | null, reqAdId: number | null = null) => {
+    const ad = adId ? state.sellingAds.find((a) => a.id === Number(adId)) : null;
+    const reqAd = reqAdId ? state.requirementAds.find((r) => r.id === Number(reqAdId)) : null;
+    return {
+      ad_id: ad?.id ?? null,
+      ad_title: ad?.title ?? null,
+      ad_category: ad?.category ?? null,
+      ad_price_per_kg: ad?.price_per_kg ?? null,
+      ad_quantity_available: ad?.quantity_available ?? null,
+      ad_unit: ad?.unit ?? null,
+      ad_location: ad?.location ?? null,
+      ad_image_url: ad?.image_url ?? null,
+      req_id: reqAd?.id ?? null,
+      req_title: reqAd?.title ?? null,
+      req_category: reqAd?.category ?? null,
+      req_price_per_kg: reqAd?.target_price_per_kg ?? null,
+      req_quantity_required: reqAd?.quantity_required ?? null,
+      req_unit: reqAd?.unit ?? null,
+      req_location: reqAd?.location ?? null,
+    };
   };
 
   async function runSql(sql: string, params: any[] = []): Promise<[any, any]> {
     const n = sql.replace(/\s+/g, ' ').trim();
 
-    if (/^(CREATE TABLE IF NOT EXISTS)/i.test(n)) {
+    if (/^(CREATE TABLE IF NOT EXISTS|ALTER TABLE)/i.test(n)) {
       return [{ affectedRows: 0 }, []];
+    }
+
+    if (n.includes('FROM information_schema.COLUMNS')) {
+      return [[
+        { TABLE_NAME: 'conversations', COLUMN_NAME: 'selling_ad_id' },
+        { TABLE_NAME: 'conversations', COLUMN_NAME: 'requirement_ad_id' },
+        { TABLE_NAME: 'messages', COLUMN_NAME: 'selling_ad_id' },
+        { TABLE_NAME: 'messages', COLUMN_NAME: 'requirement_ad_id' },
+      ], []];
+    }
+
+    if (n.startsWith('SELECT id FROM selling_ads WHERE id = ? AND farmer_id = ?')) {
+      const [adId, farmerId] = params;
+      return [state.sellingAds.filter((a) => a.id === Number(adId) && a.farmer_id === Number(farmerId)), []];
+    }
+
+    if (n.startsWith('SELECT id FROM requirement_ads WHERE id = ? AND seller_id = ?')) {
+      const [reqId, sellerId] = params;
+      return [state.requirementAds.filter((r) => r.id === Number(reqId) && r.seller_id === Number(sellerId)), []];
     }
 
     if (n.includes('SELECT id FROM users WHERE id = ? AND role = ?')) {
@@ -125,22 +191,47 @@ function createInMemoryChatDb() {
       return [state.conversations.filter((c) => c.id === Number(cId)), []];
     }
 
-    if (n.startsWith('INSERT INTO conversations (farmer_id, seller_id)')) {
-      const [fId, sId] = params;
+    if (n.startsWith('INSERT INTO conversations (farmer_id, seller_id')) {
+      const [fId, sId, adId, reqAdId] = params;
       let existing = state.conversations.find((c) => c.farmer_id === Number(fId) && c.seller_id === Number(sId));
       if (!existing) {
         existing = {
           id: state.nextConvId++,
           farmer_id: Number(fId),
           seller_id: Number(sId),
+          selling_ad_id: adId ? Number(adId) : null,
+          requirement_ad_id: reqAdId ? Number(reqAdId) : null,
           last_message_preview: null,
           last_message_at: null,
           created_at: new Date(),
           updated_at: new Date(),
         };
         state.conversations.push(existing);
+      } else {
+        if (adId) existing.selling_ad_id = Number(adId);
+        if (reqAdId) existing.requirement_ad_id = Number(reqAdId);
       }
       return [{ insertId: existing.id }, []];
+    }
+
+    if (n.startsWith('UPDATE conversations SET selling_ad_id = ?')) {
+      const [adId, cId] = params;
+      const conv = state.conversations.find((c) => c.id === Number(cId));
+      if (conv) {
+        conv.selling_ad_id = adId ? Number(adId) : null;
+        conv.requirement_ad_id = null;
+      }
+      return [{ affectedRows: conv ? 1 : 0 }, []];
+    }
+
+    if (n.startsWith('UPDATE conversations SET requirement_ad_id = ?')) {
+      const [reqAdId, cId] = params;
+      const conv = state.conversations.find((c) => c.id === Number(cId));
+      if (conv) {
+        conv.requirement_ad_id = reqAdId ? Number(reqAdId) : null;
+        conv.selling_ad_id = null;
+      }
+      return [{ affectedRows: conv ? 1 : 0 }, []];
     }
 
     if (n.startsWith('INSERT INTO conversation_user_settings (conversation_id, user_id, is_deleted, deleted_at, cleared_before_message_id)')) {
@@ -216,23 +307,27 @@ function createInMemoryChatDb() {
       return [row ? [{ is_deleted: row.is_deleted, cleared_before_id: row.cleared_before_message_id || 0 }] : [], []];
     }
 
-    if (n.includes('FROM messages WHERE conversation_id = ? AND sender_id = ? AND client_message_id = ?')) {
+    if (n.includes('FROM messages m') && n.includes('m.client_message_id = ?')) {
       const [cId, sId, cli] = params;
       return [
-        state.messages.filter(
-          (m) => m.conversation_id === Number(cId) && m.sender_id === Number(sId) && m.client_message_id === cli
-        ),
+        state.messages
+          .filter(
+            (m) => m.conversation_id === Number(cId) && m.sender_id === Number(sId) && m.client_message_id === cli
+          )
+          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) })),
         [],
       ];
     }
 
     if (n.startsWith('INSERT INTO messages')) {
-      const [cId, sId, rId, cli, text, type, att] = params;
+      const [cId, sId, rId, adId, reqAdId, cli, text, type, att] = params;
       const msg = {
         id: state.nextMsgId++,
         conversation_id: Number(cId),
         sender_id: Number(sId),
         receiver_id: Number(rId),
+        selling_ad_id: adId ? Number(adId) : null,
+        requirement_ad_id: reqAdId ? Number(reqAdId) : null,
         client_message_id: cli,
         message_text: text,
         message_type: type,
@@ -246,32 +341,45 @@ function createInMemoryChatDb() {
     }
 
     if (n.startsWith('UPDATE conversations SET last_message_preview = ?')) {
-      const [preview, cId] = params;
+      const [preview, adId, , reqAdId, , , , cId] = params;
       const conv = state.conversations.find((c) => c.id === Number(cId));
       if (conv) {
         conv.last_message_preview = preview;
         conv.last_message_at = new Date();
         conv.updated_at = new Date();
+        if (adId != null) {
+          conv.selling_ad_id = Number(adId);
+          conv.requirement_ad_id = null;
+        } else if (reqAdId != null) {
+          conv.requirement_ad_id = Number(reqAdId);
+          conv.selling_ad_id = null;
+        }
       }
       return [{ affectedRows: conv ? 1 : 0 }, []];
     }
 
-    if (n.startsWith('SELECT id, conversation_id, sender_id, receiver_id, client_message_id') && n.includes('FROM messages WHERE id = ?')) {
+    if (n.includes('FROM messages m') && n.includes('WHERE m.id = ?')) {
       const [mId] = params;
-      return [state.messages.filter((m) => m.id === Number(mId)), []];
+      return [
+        state.messages
+          .filter((m) => m.id === Number(mId))
+          .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) })),
+        [],
+      ];
     }
 
-    if (n.startsWith('SELECT id, conversation_id, sender_id, receiver_id, client_message_id') && n.includes('WHERE conversation_id = ?')) {
+    if (n.includes('FROM messages m') && n.includes('WHERE m.conversation_id = ?')) {
       const cId = Number(params[0]);
       const clearedBefore = Number(params[1]);
-      const hasBefore = n.includes('AND id < ?');
+      const hasBefore = n.includes('AND m.id < ?');
       const beforeId = hasBefore ? Number(params[2]) : null;
       const limitMatch = /LIMIT (\d+)/.exec(n);
       const limit = limitMatch ? Number(limitMatch[1]) : Number(params[hasBefore ? 3 : 2]);
       const filtered = state.messages
         .filter((m) => m.conversation_id === cId && m.id > clearedBefore && (!beforeId || m.id < beforeId))
         .sort((a, b) => b.id - a.id)
-        .slice(0, limit);
+        .slice(0, limit)
+        .map((m) => ({ ...m, ...attachAdFields(m.selling_ad_id, m.requirement_ad_id) }));
       return [filtered, []];
     }
 
@@ -349,6 +457,7 @@ function createInMemoryChatDb() {
             last_msg_sender_id: lm?.sender_id ?? null,
             last_msg_is_read: lm?.is_read ?? null,
             last_msg_created_at: lm?.created_at ?? null,
+            ...attachAdFields(c.selling_ad_id, c.requirement_ad_id),
             unread_count: unreadCount,
           };
         })
@@ -464,18 +573,29 @@ async function runTests() {
     check('Socket.IO rejects non-farmer/seller role (transporter)', transporterSocketRejected);
 
     // 2. Entry point A (Seller -> Farmer Ad -> Message Farmer) & B (Farmer -> Seller Req -> Message Seller)
-    const sellerOpens = await apiCall(baseUrl, 'POST', '/conversations', sellerToken, { otherUserId: 101 });
+    const sellerOpens = await apiCall(baseUrl, 'POST', '/conversations', sellerToken, {
+      otherUserId: 101,
+      sellingAdId: 501,
+    });
     check(
-      'Seller opening chat from Farmer Ad creates unique conversation',
-      sellerOpens.status === 201 && sellerOpens.json.conversation?.id > 0,
+      'Seller opening chat from Farmer Ad creates unique conversation with adContext',
+      sellerOpens.status === 201 &&
+        sellerOpens.json.conversation?.id > 0 &&
+        sellerOpens.json.conversation?.adContext?.title === 'Fresh Cabbage',
       sellerOpens.json
     );
     const conversationId = sellerOpens.json.conversation.id;
 
-    const farmerOpens = await apiCall(baseUrl, 'POST', '/conversations', farmerToken, { otherUserId: 202 });
+    const farmerOpens = await apiCall(baseUrl, 'POST', '/conversations', farmerToken, {
+      otherUserId: 202,
+      requirementAdId: 701,
+    });
     check(
-      'Farmer opening chat from Seller Requirement reuses the exact same conversationId',
-      farmerOpens.status === 200 && farmerOpens.json.conversation?.id === conversationId,
+      'Farmer opening chat from Seller Requirement reuses the exact same conversationId with requirement adContext',
+      farmerOpens.status === 200 &&
+        farmerOpens.json.conversation?.id === conversationId &&
+        farmerOpens.json.conversation?.adContext?.kind === 'requirement' &&
+        farmerOpens.json.conversation?.adContext?.title === 'Red Onions Needed',
       farmerOpens.json
     );
 

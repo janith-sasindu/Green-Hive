@@ -101,7 +101,7 @@ const LoginScreen = ({ navigation }: LoginScreenProps) => {
             const destination = getHomeRouteForRole(data.user.role);
             navigation.reset({ index: 0, routes: [{ name: destination }] });
         } catch (err) {
-            Alert.alert(
+            showAuthAlert(
                 "Login failed",
                 extractAuthErrorMessage(err, "Unable to sign in. Please try again.")
             );

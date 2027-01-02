@@ -24,6 +24,7 @@ export interface FarmerSummary {
 export interface TransporterSummary {
   id: number;
   name: string;
+  phone?: string;
   vehicle: string;
   rating: number;
   completedJobs: number;
