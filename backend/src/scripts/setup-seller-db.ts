@@ -22,8 +22,10 @@ async function main() {
   for (const statement of sql.split(';').map((s) => s.replace(/^\s*--.*$/gm, '').trim()).filter(Boolean)) {
     await pool.query(statement);
   }
+  await addColumnIfMissing('requirement_ads', 'delivery_method', "ENUM('SELF_PICKUP','TRANSPORTATION') DEFAULT NULL");
   await addColumnIfMissing('orders', 'delivery_method', "ENUM('SELF_PICKUP','TRANSPORTATION') NOT NULL DEFAULT 'SELF_PICKUP'");
   await addColumnIfMissing('orders', 'requirement_id', 'INT DEFAULT NULL');
+  await addColumnIfMissing('transport_jobs', 'delivery_timestamp', 'VARCHAR(100) DEFAULT NULL');
   console.log('✅ Seller tables are ready.');
   await pool.end();
 }

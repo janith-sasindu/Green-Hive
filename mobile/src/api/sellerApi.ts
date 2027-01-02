@@ -43,7 +43,20 @@ export const sellerApi = {
     unwrap<{ requirementId: number }>(apiClient.post('/seller/requirements', input)),
   rejectFulfillmentRequest: (requestId: number) =>
     unwrap(apiClient.post(`/seller/fulfillment-requests/${requestId}/reject`)),
-  confirmReceipt: (orderId: number) => unwrap(apiClient.post(`/seller/orders/${orderId}/confirm-receipt`)),
+  async confirmReceipt(orderId: number) {
+    try {
+      return await unwrap(apiClient.post(`/seller/orders/${orderId}/confirm-receipt`));
+    } catch (error) {
+      // A previous API version required a second confirmation from the driver.
+      if (error instanceof Error && error.message === 'Receipt cannot be confirmed for this order yet.') {
+        const health = await apiClient.get('/health', { timeout: 3000 }).catch(() => null);
+        if (health?.data?.status === 'online' && !health.data.sellerConfirmsDelivery) {
+          throw new Error('This server needs an update before you can confirm delivery after pickup. Your payment is still pending. Do not pay again.');
+        }
+      }
+      throw error;
+    }
+  },
   rejectTransportOffer: (jobId: number, offerId: number) =>
     unwrap(apiClient.post(`/seller/transport-jobs/${jobId}/offers/${offerId}/reject`)),
   markNotificationRead: (id: number) => unwrap(apiClient.post(`/seller/notifications/${id}/read`)),

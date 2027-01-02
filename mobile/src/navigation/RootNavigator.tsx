@@ -23,7 +23,6 @@ import {
   TransporterNotificationSettingsScreen,
   TransporterMyOffersScreen,
   TransporterConfirmPickupScreen,
-  TransporterConfirmDeliveryScreen,
   TransporterVehicleLicenseScreen,
   TransporterHelpSupportScreen,
 } from '../screens/transporter';
@@ -77,7 +76,6 @@ export type RootStackParamList = {
   TransporterNotificationSettings: undefined;
   TransporterMyOffers: undefined;
   TransporterConfirmPickup: { job?: any } | undefined;
-  TransporterConfirmDelivery: { job?: any } | undefined;
   TransporterVehicleLicense: undefined;
   TransporterHelpSupport: undefined;
 };
@@ -185,11 +183,6 @@ export default function RootNavigator() {
       <Stack.Screen
         name="TransporterConfirmPickup"
         component={TransporterConfirmPickupScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name="TransporterConfirmDelivery"
-        component={TransporterConfirmDeliveryScreen}
         options={{ headerShown: false }}
       />
       <Stack.Screen

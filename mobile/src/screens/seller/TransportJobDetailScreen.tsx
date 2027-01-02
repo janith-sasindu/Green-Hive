@@ -19,6 +19,7 @@ import {
 } from '../../components/seller/ui';
 import { useSeller } from '../../context/SellerContext';
 import { useSellerNavigation } from '../../hooks/useSellerNavigation';
+import { canConfirmReceipt } from '../../utils/sellerWorkflow';
 import type { SellerTransportOffer } from '../../types/seller';
 import type { SellerStackParamList } from '../../types/sellerNavigation';
 import { formatKg, formatLkr } from '../../utils/format';
@@ -208,10 +209,15 @@ export const TransportJobDetailScreen = () => {
                   {
                     title: 'Delivered and confirmed',
                     description: 'You confirm receipt and the transporter is paid',
-                    done: order?.transportPaymentStatus === 'RELEASED',
+                    done: order?.status === 'COMPLETED',
                   },
                 ]}
               />
+              {order && canConfirmReceipt(order) && (
+                <View className="mt-3">
+                  <PrimaryButton label="Review and confirm delivery" onPress={() => navigation.navigate('OrderDetail', { orderId: order.id })} />
+                </View>
+              )}
             </View>
           </Card>
         )}

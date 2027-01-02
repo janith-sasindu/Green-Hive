@@ -15,41 +15,12 @@ export const ACTIVE_JOB_CARDS = {
   deliveryNotePrefix: "Note:",
   receivedByPrefix: "Received by:",
   earningsTitle: "Your Earnings",
-  escrowNotice: "Settles on delivery · Direct payment",
+  escrowNotice: "Fee held until the seller confirms delivery",
   instructionsTitle: "Special Instructions",
   defaultInstructions: "Handle with care. Keep cool. Arrive by 8 AM for market opening.",
 };
 
-export const ACTIVE_JOB_ACTIONS = {
-  confirmPickup: "Confirm Pickup",
-  pickupConfirmed: "Pickup Confirmed",
-  confirmDelivery: "Confirm Delivery",
-  deliveryCompleted: "Delivery Completed ✓",
-};
-
 export const ACTIVE_JOB_ALERTS = {
-  tripCompleted: {
-    title: "Trip Completed",
-    message: "This cargo delivery is already completed.",
-  },
-  cargoAlreadyPickedUp: (crop: string, weight: string, dropoff: string) => ({
-    title: "Cargo Already Picked Up",
-    message: `You have already picked up ${crop} · ${weight}. Currently in transit to ${dropoff}.`,
-    primaryButtonText: "View Pickup Details",
-    secondaryButtonText: "Close",
-  }),
-  jobAlreadyDelivered: (price: string) => ({
-    title: "Job Already Delivered",
-    message: `This shipment has already been successfully delivered and payment of ${price} was marked settled.`,
-    primaryButtonText: "View Delivery Proof",
-    secondaryButtonText: "Close",
-  }),
-  pickupRequired: {
-    title: "Pickup Confirmation Required",
-    message: "Please confirm cargo pickup at the farm before confirming delivery to the seller.",
-    primaryButtonText: "Confirm Pickup First",
-    secondaryButtonText: "Proceed Anyway",
-  },
   signOut: {
     title: "Log Out",
     message: "Are you sure you want to log out of your transporter account?",

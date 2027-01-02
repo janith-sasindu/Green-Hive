@@ -33,8 +33,6 @@ export const HOME_QUICK_ACTIONS = {
 export const HOME_ACTIVE_JOB_SECTION = {
   sectionTitle: "ACTIVE JOB",
   viewLiveTrip: "View Live Trip →",
-  confirmPickupButton: "Confirm Pickup",
-  confirmDeliveryButton: "Confirm Delivery",
 };
 
 export const HOME_AVAILABLE_JOBS_SECTION = {
@@ -58,31 +56,6 @@ export const HOME_NAV_TABS = {
 };
 
 export const HOME_ALERTS = {
-  pickupAlreadyConfirmed: (cropName: string, weight: string, status: string) => ({
-    title: "Cargo Already Picked Up",
-    message: `You have already confirmed pickup for ${cropName} · ${weight}. Status: ${status}.`,
-    viewTripButton: "View Trip",
-    okButton: "OK",
-  }),
-  deliveryAlreadyConfirmed: (price: string) => ({
-    title: "Job Already Delivered",
-    message: `This shipment has already been delivered. Payment of ${price} has been marked settled.`,
-    viewDetailsButton: "View Details",
-    okButton: "OK",
-  }),
-  updateDeliveryStatus: (jobId: string) => ({
-    title: "Update Delivery Status",
-    message: `Select current status for job ${jobId}:`,
-    statusInProgress: "In Progress",
-    statusAtPickup: "At Pickup Location",
-    statusInTransit: "In Transit on Highway",
-    statusDelivered: "Delivered to Destination",
-    cancelButton: "Cancel",
-  }),
-  deliveryCompleted: (cropName: string, price: string) => ({
-    title: "Delivery Completed!",
-    message: `${cropName} delivered. Payment of ${price} has been added to your earnings.`,
-  }),
   makeOfferConfirm: (cropInfo: string, jobId: string) => ({
     title: "Submit Transport Offer",
     message: `Do you want to submit your standard rate offer for ${cropInfo} (${jobId})?`,
@@ -124,7 +97,7 @@ export const HOME_AVAILABLE_JOB_MODAL = {
   specialInstructionsTitle: "Special Instructions",
   paymentProtectedTitle: "Direct Settlement",
   paymentProtectedDesc:
-    "Transportation fee settles directly upon successful delivery confirmation.",
+    "Your fee is released when the seller confirms delivery.",
   backButton: "Back",
   submitOfferButton: "Submit Offer",
 };
@@ -137,8 +110,6 @@ export const HOME_ACTIVE_JOB_MODAL = {
   dropoffPrefix: "Dropoff:",
   farePrefix: "Fare:",
   distancePrefix: "Distance:",
-  confirmPickupButton: "Confirm Pickup",
-  confirmDeliveryButton: "Confirm Delivery",
 };
 
 export const HOME_PROFILE_MODAL = {

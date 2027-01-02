@@ -71,6 +71,7 @@ export interface RequirementItemResponse {
   targetPriceValue: number;
   unit: string;
   location: string;
+  deliveryMethod?: 'SELF_PICKUP' | 'TRANSPORTATION';
   deadline: string;
   description: string;
   status: string;

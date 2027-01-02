@@ -25,8 +25,6 @@ import {
   OFFER_SUBMITTED_CONSTANTS,
   CONFIRM_PICKUP_MESSAGES,
   DEFAULT_PICKUP_CONSTANTS,
-  CONFIRM_DELIVERY_MESSAGES,
-  DEFAULT_DELIVERY_CONSTANTS,
   SUPPORT_MESSAGES,
   DEFAULT_SUPPORT_CATEGORIES,
   VEHICLE_LICENSE_MESSAGES,
@@ -248,7 +246,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
         // 3. Fetch Payment Summary
         const [paymentRows] = await pool.query<RowDataPacket[]>(
             `SELECT 
-        (SELECT COALESCE(SUM(fee), 0) FROM transport_jobs WHERE transporter_id = ? AND status IN ('Assigned', 'In Transit')) AS pendingRelease,
+        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE payee_id = ? AND payment_type = 'transport_fee' AND status IN ('Held in Escrow','Disputed')) AS pendingRelease,
         (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE payee_id = ? AND payment_type = 'transport_fee' AND status = 'Released' AND MONTH(COALESCE(released_at, held_at)) = MONTH(CURRENT_DATE()) AND YEAR(COALESCE(released_at, held_at)) = YEAR(CURRENT_DATE())) AS thisMonth`,
             [transporterId, transporterId]
         );
@@ -289,7 +287,7 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
                 dbId: row.id,
                 cropName: row.product_name || '',
                 weight: row.quantity ? `${row.quantity} kg` : '',
-                status: row.status === 'In Transit' ? 'In Progress' : row.status,
+                status: row.status,
                 pickup: row.pickup_location,
                 dropoff: row.drop_location,
                 distance: 'Approx. 85 km',
@@ -407,39 +405,33 @@ export const getHomeScreenData = async (req: AuthenticatedRequest, res: Response
     }
 };
 
-// Keep the older status route on the same transition rules as the proof endpoints.
+// Older clients can still use the status route for pickup only.
 export const updateJobStatus = async (req: AuthenticatedRequest, res: Response) => {
     if (req.body.status === 'In Transit') return confirmJobPickup(req, res);
-    if (req.body.status === 'Delivered') return confirmJobDelivery(req, res);
-    return res.status(400).json({ success: false, message: 'Use pickup or delivery to update this job.' });
+    if (req.body.status === 'Delivered') {
+        return res.status(403).json({ success: false, message: 'Only the seller can confirm delivery.' });
+    }
+    return res.status(400).json({ success: false, message: 'Transporters can only confirm pickup.' });
 };
 
-async function transitionJob(orderId: number, jobId: number, transporterId: number,
-    expected: string, next: string, fields: (string | null)[]) {
+async function recordPickup(orderId: number, jobId: number, transporterId: number, fields: (string | null)[]) {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
-        await conn.query('SELECT id FROM orders WHERE id = ? FOR UPDATE', [orderId]);
-        if (next === 'In Transit') {
-            const [holds] = await conn.query<RowDataPacket[]>("SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE", [orderId]);
-            if (holds.length) { await conn.rollback(); return false; }
-        }
+        const [orders] = await conn.query<RowDataPacket[]>(
+            "SELECT id FROM orders WHERE id = ? AND order_status = 'Payment Held' FOR UPDATE", [orderId]);
+        const [holds] = await conn.query<RowDataPacket[]>(
+            "SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE", [orderId]);
+        if (!orders.length || holds.length) { await conn.rollback(); return false; }
         const [result] = await conn.execute<import('mysql2').ResultSetHeader>(
-            next === 'In Transit'
-                ? "UPDATE transport_jobs SET status = 'In Transit', pickup_timestamp = ?, pickup_notes = ?, proof_photo_url = ? WHERE id = ? AND transporter_id = ? AND status = ?"
-                : "UPDATE transport_jobs SET status = 'Delivered', delivery_timestamp = ?, delivery_notes = ?, delivery_proof_photo_url = ?, receiver_name = ? WHERE id = ? AND transporter_id = ? AND status = ?",
-            [...fields, jobId, transporterId, expected],
+            "UPDATE transport_jobs SET status = 'In Transit', pickup_timestamp = ?, pickup_notes = ?, proof_photo_url = ? WHERE id = ? AND transporter_id = ? AND status = 'Assigned'",
+            [...fields, jobId, transporterId],
         );
         if (!result.affectedRows) {
             await conn.rollback();
             return false;
         }
-        if (next === 'In Transit') {
-            await conn.execute("UPDATE orders SET order_status = 'In Transit' WHERE id = ? AND order_status = 'Payment Held'", [orderId]);
-        } else {
-            await conn.execute("INSERT IGNORE INTO refund_delivery_times (order_id) VALUES (?)",[orderId]);
-            await conn.execute("UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND payment_type = 'transport_fee' AND status = 'Held in Escrow'", [orderId]);
-        }
+        await conn.execute("UPDATE orders SET order_status = 'In Transit' WHERE id = ?", [orderId]);
         await conn.commit();
         return true;
     } catch (error) {
@@ -508,7 +500,7 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
 
         const job = jobRows[0];
 
-        if (!await transitionJob(job.order_id, job.id, transporterId, 'Assigned', 'In Transit',
+        if (!await recordPickup(job.order_id, job.id, transporterId,
             [finalTimestamp, finalNotes, finalProofPhoto])) {
             return res.status(409).json({ success: false, message: 'Only an assigned job can be picked up.' });
         }
@@ -522,7 +514,7 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
             orderCode: job.order_code,
             cropName: job.product_name || '',
             weight: job.quantity ? `${job.quantity} kg` : '',
-            status: 'In Progress',
+            status: 'In Transit',
             rawStatus: 'In Transit',
             pickup: job.pickup_location,
             dropoff: job.drop_location,
@@ -556,131 +548,6 @@ export const confirmJobPickup = async (req: AuthenticatedRequest, res: Response)
         return res.status(500).json({
             success: false,
             message: CONFIRM_PICKUP_MESSAGES.failedUpdate,
-            error: error.message,
-        });
-    }
-};
-
-/**
- * PATCH or POST /api/transporter/jobs/:id/delivery
- * Confirms cargo delivery at the destination, releases payment, and updates status to 'Delivered'
- */
-export const confirmJobDelivery = async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const { id } = req.params;
-        const transporterId = req.user!.id;
-        const {
-            timestamp,
-            deliveryTimestamp,
-            receiverName,
-            notes,
-            deliveryNotes,
-            proofPhotoUri,
-            deliveryProofPhotoUri,
-            proofPhotoUrl,
-        } = req.body;
-
-        const finalTimestamp = timestamp || deliveryTimestamp || new Date().toISOString();
-        const finalReceiverName = receiverName || DEFAULT_DELIVERY_CONSTANTS.defaultReceiver;
-        const finalNotes = notes || deliveryNotes || '';
-        const finalProofPhoto = proofPhotoUri || deliveryProofPhotoUri || proofPhotoUrl || null;
-
-        await ensureDeliveryColumnsExist();
-
-        // 1. Fetch the target job
-        const [jobRows] = await pool.query<RowDataPacket[]>(
-            `SELECT 
-                tj.id,
-                tj.job_code,
-                tj.status,
-                tj.order_id,
-                tj.pickup_location,
-                tj.drop_location,
-                tj.vehicle_type,
-                tj.fee,
-                tj.scheduled_date,
-                tj.created_at,
-                tj.pickup_timestamp,
-                tj.pickup_notes,
-                tj.proof_photo_url,
-                o.order_code,
-                o.product_name,
-                o.quantity,
-                u_farmer.name AS farmer_name,
-                u_farmer.phone AS farmer_phone,
-                u_farmer.location AS farmer_location,
-                u_seller.name AS seller_name,
-                u_seller.phone AS seller_phone,
-                u_seller.location AS seller_location
-            FROM transport_jobs tj
-            JOIN orders o ON tj.order_id = o.id
-            LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
-            LEFT JOIN users u_seller ON o.seller_id = u_seller.id
-            WHERE (tj.id = ? OR tj.job_code = ?) AND tj.transporter_id = ?`,
-            [id, id, transporterId]
-        );
-
-        if (jobRows.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: CONFIRM_DELIVERY_MESSAGES.jobNotFound,
-            });
-        }
-
-        const job = jobRows[0];
-
-        if (!await transitionJob(job.order_id, job.id, transporterId, 'In Transit', 'Delivered',
-            [finalTimestamp, finalNotes, finalProofPhoto, finalReceiverName])) {
-            return res.status(409).json({ success: false, message: 'Confirm pickup before confirming delivery.' });
-        }
-
-        const schedule = formatJobSchedule(job.scheduled_date);
-
-        const updatedJob = {
-            id: job.job_code || `#TR-${job.id}`,
-            dbId: job.id,
-            orderId: job.order_id,
-            orderCode: job.order_code,
-            cropName: job.product_name || '',
-            weight: job.quantity ? `${job.quantity} kg` : '',
-            status: 'Delivered',
-            rawStatus: 'Delivered',
-            pickup: job.pickup_location,
-            dropoff: job.drop_location,
-            distance: 'Approx. 85 km',
-            price: `Rs. ${Number(job.fee).toLocaleString()}`,
-            rawFee: Number(job.fee),
-            vehicleType: job.vehicle_type || '',
-            farmerName: job.farmer_name || '',
-            farmerPhone: job.farmer_phone || '',
-            farmerLocation: job.farmer_location,
-            sellerName: job.seller_name || '',
-            sellerPhone: job.seller_phone,
-            sellerLocation: job.seller_location,
-            receiverName: finalReceiverName,
-            pickupDate: schedule.combinedStr,
-            pickupTimestamp: job.pickup_timestamp || schedule.combinedStr,
-            pickupNotes: job.pickup_notes || undefined,
-            proofPhotoUri: job.proof_photo_url || undefined,
-            deliveryTimestamp: finalTimestamp,
-            deliveryNotes: finalNotes || undefined,
-            deliveryProofPhotoUri: finalProofPhoto || undefined,
-            specialInstructions: 'Handle with care. Keep cool. Arrive on schedule for market opening.',
-            farmerRating: 0,
-            eta: 'Delivered',
-            createdAt: job.created_at,
-        };
-
-        return res.status(200).json({
-            success: true,
-            message: CONFIRM_DELIVERY_MESSAGES.success,
-            data: updatedJob,
-        });
-    } catch (error: any) {
-        console.error('Error confirming job delivery:', error);
-        return res.status(500).json({
-            success: false,
-            message: CONFIRM_DELIVERY_MESSAGES.failedUpdate,
             error: error.message,
         });
     }
@@ -935,7 +802,7 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
  * GET /api/transporter/jobs/:id
  * Fetches single job details including submitted offers
  */
-export const getJobById = async (req: Request, res: Response) => {
+export const getJobById = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
 
@@ -966,8 +833,8 @@ export const getJobById = async (req: Request, res: Response) => {
       JOIN orders o ON tj.order_id = o.id
       LEFT JOIN users u_farmer ON o.farmer_id = u_farmer.id
       LEFT JOIN users u_seller ON o.seller_id = u_seller.id
-      WHERE tj.id = ? OR tj.job_code = ?`,
-      [id, id]
+      WHERE (tj.id = ? OR tj.job_code = ?) AND (tj.status = 'Open' OR tj.transporter_id = ?)`,
+      [id, id, req.user!.id]
     );
 
     if (rows.length === 0) {
@@ -1490,7 +1357,7 @@ export const getActiveJob = async (req: AuthenticatedRequest, res: Response) => 
       orderCode: row.order_code,
       cropName: row.product_name || '',
       weight: row.quantity ? `${row.quantity} kg` : '',
-      status: row.status === 'In Transit' ? 'In Progress' : row.status,
+      status: row.status,
       rawStatus: row.status,
       pickup: row.pickup_location,
       dropoff: row.drop_location,

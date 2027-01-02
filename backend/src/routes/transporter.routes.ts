@@ -4,7 +4,6 @@ import {
   getHomeScreenData,
   updateJobStatus,
   confirmJobPickup,
-  confirmJobDelivery,
   getAvailableJobs,
   getActiveJob,
   getJobById,
@@ -66,12 +65,10 @@ router.get('/offers', authenticateToken, getMyOffers);
 router.get('/offers/latest', authenticateToken, getLatestOffer);
 router.delete('/offers/:id', authenticateToken, withdrawOffer);
 
-// Update Status (Confirm pickup / Confirm delivery)
+// Only the seller can complete delivery through order receipt.
 router.patch('/jobs/:id/status', authenticateToken, updateJobStatus);
 router.patch('/jobs/:id/pickup', authenticateToken, confirmJobPickup);
 router.post('/jobs/:id/pickup', authenticateToken, confirmJobPickup);
-router.patch('/jobs/:id/delivery', authenticateToken, confirmJobDelivery);
-router.post('/jobs/:id/delivery', authenticateToken, confirmJobDelivery);
 
 // Profile Endpoints
 router.get('/profile', authenticateToken, getProfile);

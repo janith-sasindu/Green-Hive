@@ -206,11 +206,14 @@ async function buildState(sellerId: number) {
       productPaymentStatus: productPaid,
       transportPaymentStatus: transportPayment,
       transportCost: assigned ? num(job!.fee) : undefined,
+      transportSettlementAmount: feePayment ? num(feePayment.amount) : undefined,
       transportJobId: job?.id,
       refundHold: payments.some(p=>p.order_id === o.id && p.status === 'Disputed'),
       requirementId: o.requirement_id ?? undefined,
       createdAt: iso(o.created_at),
-      completedAt: status === 'COMPLETED' ? iso(o.created_at) : undefined,
+      completedAt: status === 'COMPLETED' && job?.delivery_timestamp && !Number.isNaN(Date.parse(job.delivery_timestamp))
+        ? iso(job.delivery_timestamp)
+        : undefined,
     };
   });
 
@@ -264,6 +267,7 @@ async function buildState(sellerId: number) {
     category: toAppCategory(r.category),
     quantityNeededKg: num(r.quantity_required),
     maxBudgetPerKg: num(r.target_price_per_kg),
+    deliveryMethod: r.delivery_method ?? undefined,
     deliveryLocation: r.location,
     description: r.description ?? '',
     deadlineDate: dateOnly(r.deadline),
@@ -425,17 +429,24 @@ export const createRequirement = handler(async (req) => {
   const productName = String(b.productName ?? '').trim();
   const quantity = Number(b.quantityNeededKg);
   const budget = Number(b.maxBudgetPerKg);
-  const location = String(b.deliveryLocation ?? '').trim();
+  // Requests from older clients have an address but choose a method at checkout.
+  const method = b.deliveryMethod === undefined ? null : b.deliveryMethod;
+  if (b.deliveryMethod !== undefined && method !== 'SELF_PICKUP' && method !== 'TRANSPORTATION') {
+    throw new HttpError(400, 'Choose self pickup or a transporter.');
+  }
+  const location = method === 'SELF_PICKUP' ? '' : String(b.deliveryLocation ?? '').trim();
   if (!productName) throw new HttpError(400, 'Enter the product you need.');
   if (!(quantity > 0)) throw new HttpError(400, 'Enter the quantity you need.');
   if (!(budget > 0)) throw new HttpError(400, 'Enter your maximum price per kg.');
-  if (!location) throw new HttpError(400, 'Enter a delivery location.');
+  if (method !== 'SELF_PICKUP' && (location.length < 5 || location.length > 150)) {
+    throw new HttpError(400, 'Enter a delivery address between 5 and 150 characters.');
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.deadlineDate ?? ''))) throw new HttpError(400, 'Enter a valid deadline date.');
 
   const [result] = await pool.query(
-    `INSERT INTO requirement_ads (seller_id, title, category, target_price_per_kg, quantity_required, unit, location, deadline, description, status)
-     VALUES (?, ?, ?, ?, ?, 'kg', ?, ?, ?, 'active')`,
-    [req.sellerId, productName, toDbCategory(String(b.category ?? 'Vegetables')), budget, quantity, location, b.deadlineDate, String(b.description ?? '').trim()],
+    `INSERT INTO requirement_ads (seller_id, title, category, target_price_per_kg, quantity_required, unit, location, delivery_method, deadline, description, status)
+     VALUES (?, ?, ?, ?, ?, 'kg', ?, ?, ?, ?, 'active')`,
+    [req.sellerId, productName, toDbCategory(String(b.category ?? 'Vegetables')), budget, quantity, location, method, b.deadlineDate, String(b.description ?? '').trim()],
   );
   return { requirementId: (result as any).insertId };
 });
@@ -500,7 +511,8 @@ export async function productCheckout(conn: PoolConnection, sellerId: number, bo
     line = { farmerId: ad.farmer_id, productName: ad.title, quantityKg, pricePerKg: num(ad.price_per_kg), adId: ad.id, requirementId: null, pickup: ad.pickup };
   } else if (source?.kind === 'fulfillment') {
     const [rows] = await conn.query(
-      `SELECT f.*, r.title, r.status AS req_status, r.deadline, COALESCE(fp.farm_location, u.location, '') AS pickup
+      `SELECT f.*, r.title, r.status AS req_status, r.deadline, r.delivery_method,
+              COALESCE(NULLIF(TRIM(fp.farm_location), ''), TRIM(u.location), '') AS pickup
        FROM fulfillment_requests f JOIN requirement_ads r ON r.id = f.requirement_id
        LEFT JOIN users u ON u.id = f.farmer_id LEFT JOIN farmer_profiles fp ON fp.user_id = f.farmer_id
        WHERE f.id = ? AND r.seller_id = ? FOR UPDATE`,
@@ -510,6 +522,12 @@ export async function productCheckout(conn: PoolConnection, sellerId: number, bo
     if (!fr || fr.status !== 'PENDING') throw new HttpError(409, 'This fulfillment request is no longer available.');
     if (fr.req_status !== 'active' || dateOnly(fr.deadline) < new Date().toISOString().slice(0, 10)) {
       throw new HttpError(409, 'This requirement is no longer open.');
+    }
+    if (fr.delivery_method && fr.delivery_method !== deliveryMethod) {
+      throw new HttpError(409, 'The delivery method must match the posted requirement. Refresh checkout.');
+    }
+    if (deliveryMethod === 'TRANSPORTATION' && !fr.pickup) {
+      throw new HttpError(409, 'Ask the farmer to add a pickup location before paying for this order.');
     }
     const quote = makeQuote('requirement:' + fr.requirement_id, num(fr.offered_quantity_kg), fr.offered_price_per_kg, fr.farmer_id);
     if (!paid) return quote;
@@ -613,7 +631,7 @@ export async function transportCheckout(conn: PoolConnection, sellerId: number, 
     sellerId,
     'payments',
     'Transportation Payment Held',
-    `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until the transporter confirms delivery.`,
+    `${lkr(num(offer.quote_price))} for Job ${stripHash(job.job_code)} is held by Green Hive until you confirm delivery.`,
     { screen: 'TransportJobDetail', id: jobId },
   );
   return { orderId: job.order_id as number, paymentId: (payment as any).insertId as number };
@@ -637,15 +655,52 @@ export const confirmReceipt = handler(async (req) => {
     const order = await getOwnOrder(conn, sellerId, orderId);
     const [holds] = await conn.query("SELECT id FROM payments WHERE order_id=? AND status='Disputed' FOR UPDATE",[orderId]);
     if ((holds as Row[]).length) throw new HttpError(409,'Receipt confirmation is paused during refund review.');
-    const [jobRows] = await conn.query(`SELECT * FROM transport_jobs WHERE order_id = ? FOR UPDATE`, [orderId]);
+    const [jobRows] = await conn.query(`SELECT * FROM transport_jobs WHERE order_id = ? AND status <> 'Cancelled' ORDER BY id DESC LIMIT 1 FOR UPDATE`, [orderId]);
     const job = (jobRows as Row[])[0];
     const transported = Boolean(job) || order.delivery_method === 'TRANSPORTATION';
-    const ok = transported ? job?.status === 'Delivered' && (order.order_status === 'In Transit' || (order.order_status === 'Completed' && order.payment_status === 'Held by Green Hive')) : order.order_status === 'Payment Held';
-    if (!ok || order.payment_status === 'Refunded') throw new HttpError(409, 'Receipt cannot be confirmed for this order yet.');
+    // Keep previously delivered jobs eligible for their outstanding seller confirmation.
+    const ok = transported
+      ? job?.transporter_id && (
+          (job.status === 'In Transit' && order.order_status === 'In Transit') ||
+          (job.status === 'Delivered' && (order.order_status === 'In Transit' ||
+            (order.order_status === 'Completed' && order.payment_status === 'Held by Green Hive')))
+        )
+      : order.order_status === 'Payment Held';
+    if (order.payment_status === 'Refunded') throw new HttpError(409, 'This order was refunded.');
+    if (!ok) {
+      if (order.order_status === 'Completed') throw new HttpError(409, 'Receipt has already been confirmed.');
+      if (transported && job?.status === 'Assigned') throw new HttpError(409, 'Wait for the transporter to confirm pickup.');
+      throw new HttpError(409, 'The order and delivery are not ready for confirmation. Refresh My Orders and check the pickup status.');
+    }
+
+    if (job) {
+      if (job.status === 'In Transit') {
+        await conn.execute(
+          "UPDATE transport_jobs SET status='Delivered', delivery_timestamp=? WHERE id=?",
+          [new Date().toISOString(), job.id],
+        );
+      }
+      const [fees] = await conn.query(
+        "SELECT amount FROM payments WHERE order_id=? AND payee_id=? AND payment_type='transport_fee' AND status='Held in Escrow' FOR UPDATE",
+        [orderId, job.transporter_id],
+      );
+      const fee = (fees as Row[])[0];
+      if (fee) {
+        await conn.execute(
+          "INSERT INTO transporter_notifications (transporter_id, title, message, type, job_id) VALUES (?, 'Transport payment released', ?, 'payment', ?)",
+          [job.transporter_id, `The seller confirmed delivery of ${job.job_code}. ${lkr(num(fee.amount))} was released.`, job.job_code],
+        );
+      }
+    }
 
     await conn.execute('INSERT IGNORE INTO refund_delivery_times (order_id) VALUES (?)',[orderId]);
     await conn.query(`UPDATE orders SET order_status = 'Completed', payment_status = 'Completed' WHERE id = ?`, [orderId]);
-    await conn.query(`UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP WHERE order_id = ? AND status = 'Held in Escrow'`, [orderId]);
+    await conn.query(
+      `UPDATE payments SET status = 'Released', released_at = CURRENT_TIMESTAMP
+       WHERE order_id = ? AND status = 'Held in Escrow'
+       AND (payment_type = 'product_purchase' OR (payment_type = 'transport_fee' AND payee_id = ?))`,
+      [orderId, job?.transporter_id ?? null],
+    );
 
     const [settled] = await conn.query("SELECT amount FROM payments WHERE order_id=? AND payment_type='product_purchase'",[orderId]);
     await conn.execute(

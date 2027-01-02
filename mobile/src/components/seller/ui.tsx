@@ -286,7 +286,7 @@ export const PaymentProtectionBanner = ({ message }: { message?: string }) => (
       <Text className="text-sm font-bold text-green-800 dark:text-green-300">Order &amp; Payment Tracking</Text>
       <Text className="mt-1 text-xs leading-5 text-green-700 dark:text-green-400">
         {message ??
-          'Green Hive tracks your order milestones in the app. Payments are settled directly between buyer, farmer, and transporter after pickup or delivery confirmation.'}
+          'Green Hive holds payments until you confirm that you received the goods.'}
       </Text>
     </View>
   </View>

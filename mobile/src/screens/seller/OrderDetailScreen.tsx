@@ -71,17 +71,12 @@ const buildTimeline = (order: Order, transporterName?: string): TimelineStep[] =
     },
     {
       title: 'Goods picked up',
-      description: 'Product payment milestone marked settled',
+      description: 'The transporter collected the goods from the farmer',
       done: isInTransit(order) || completed,
     },
     {
-      title: 'Delivered',
-      description: 'Goods arrive at your delivery location',
-      done: order.status === 'DELIVERED' || completed,
-    },
-    {
-      title: 'Receipt confirmed',
-      description: 'Transportation fee milestone marked settled',
+      title: 'Delivery confirmed',
+      description: 'Your confirmation releases the held payments',
       done: completed,
     },
   ];
@@ -103,10 +98,10 @@ const getNextStep = (order: Order, job?: SellerTransportJob, transporterName?: s
     return 'Collect your goods from the farmer, then confirm receipt to complete the order.';
   }
   if (order.status === 'DELIVERED') {
-    return 'The transporter marked this order as delivered. Confirm receipt to complete the order.';
+    return 'Confirm delivery once you have received and inspected the goods.';
   }
   if (order.status === 'PICKED_UP') {
-    return 'Your goods are on the way. Confirm receipt once they arrive in good condition.';
+    return 'Pickup confirmed. Only confirm delivery after you receive and inspect the goods.';
   }
   if (job?.status === 'OPEN_FOR_BIDS') {
     const pending = job.offers.filter((offer) => offer.status === 'PENDING').length;
@@ -173,15 +168,17 @@ export const OrderDetailScreen = () => {
   const job = transportJobs.find((item) => item.id === order.transportJobId);
   const assignedOffer = job?.offers.find((offer) => offer.status === 'ACCEPTED');
   const transporterName = job ? getAssignedTransporterName(job) : undefined;
-  const releaseAmount = order.productSettlementAmount ?? order.totalProductAmount;
-  const releaseRecipient = order.farmer.name;
+  const releases = [
+    order.productPaymentStatus === 'HELD' && `${formatLkr(order.productSettlementAmount ?? order.totalProductAmount)} to ${order.farmer.name}`,
+    order.transportPaymentStatus === 'HELD' && `${formatLkr(order.transportSettlementAmount ?? order.transportCost ?? 0)} to ${transporterName ?? 'the transporter'}`,
+  ].filter(Boolean).join(' and ');
 
   // Only reachable while canConfirmReceipt(order) holds, which is the rule confirmReceipt enforces
   const handleConfirmReceipt = async () => {
     setConfirmVisible(false);
     try {
       await confirmReceipt(order.id);
-      setNotice(`Receipt confirmed. ${formatLkr(releaseAmount)} for ${releaseRecipient} is marked settled.`);
+      setNotice(transported ? 'Delivery confirmed. Your order is complete.' : 'Receipt confirmed. Your order is complete.');
     } catch (error) {
       Alert.alert('Could not confirm receipt', error instanceof Error ? error.message : 'Please try again.');
     }
@@ -248,7 +245,7 @@ export const OrderDetailScreen = () => {
                   order.transportPaymentStatus === 'RELEASED'
                     ? `Settled with ${transporterName ?? 'the transporter'}`
                     : order.transportPaymentStatus === 'HELD'
-                      ? 'Settles when the transporter confirms delivery'
+                      ? 'Held until you confirm delivery'
                       : 'Agreed when you approve a transporter offer'
                 }
                 amount={order.transportCost !== undefined ? formatLkr(order.transportCost) : '—'}
@@ -338,7 +335,7 @@ export const OrderDetailScreen = () => {
           style={{ paddingBottom: Math.max(insets.bottom, 12) }}
           className="border-t border-gray-100 bg-white px-4 pt-3 dark:border-slate-700 dark:bg-slate-800"
         >
-          <PrimaryButton label="Confirm Receipt of Goods" onPress={() => setConfirmVisible(true)} />
+          <PrimaryButton label={transported ? 'Confirm Delivery' : 'Confirm Receipt of Goods'} onPress={() => setConfirmVisible(true)} />
         </View>
       )}
 
@@ -356,11 +353,9 @@ export const OrderDetailScreen = () => {
 
       <ConfirmDialog
         visible={confirmVisible}
-        title="Confirm receipt?"
-        message={`Confirm that you received ${formatKg(order.quantityKg)} of ${order.productName} in good condition. ${formatLkr(
-          releaseAmount,
-        )} for ${releaseRecipient} will be marked settled. This cannot be undone.`}
-        confirmLabel="Confirm Receipt"
+        title={transported ? 'Confirm delivery?' : 'Confirm receipt?'}
+        message={`Confirm that you received ${formatKg(order.quantityKg)} of ${order.productName} in good condition. ${releases ? 'This releases ' + releases + '. ' : ''}This cannot be undone.`}
+        confirmLabel={transported ? 'Confirm Delivery' : 'Confirm Receipt'}
         onConfirm={handleConfirmReceipt}
         onCancel={() => setConfirmVisible(false)}
       />

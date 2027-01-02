@@ -1,6 +1,8 @@
 import { authenticatedFetch as fetch } from "../../api/client";
 import { performSignOut } from "../../utils/platformAlert";
-import React, { useState, useEffect, useCallback } from "react";
+import { PickupAction } from "./PickupAction";
+import { useLiveRefresh } from "../../hooks/useLiveRefresh";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -35,7 +37,6 @@ import {
   TRANSPORTER_API_ENDPOINTS,
   ACTIVE_JOB_HEADER,
   ACTIVE_JOB_CARDS,
-  ACTIVE_JOB_ACTIONS,
   ACTIVE_JOB_ALERTS,
   ACTIVE_JOB_NAV_TABS,
   ACTIVE_JOB_MODALS,
@@ -91,14 +92,7 @@ export const TransporterActiveJobScreen: React.FC<
     try {
       const response = await fetch(BACKEND_URL);
       const json = await response.json();
-      if (json.success && json.data) {
-        setCurrentJob((prev) => ({
-          ...prev,
-          ...json.data,
-          proofPhotoUri: prev.proofPhotoUri || json.data.proofPhotoUri,
-          deliveryProofPhotoUri: prev.deliveryProofPhotoUri || json.data.deliveryProofPhotoUri,
-        }));
-      }
+      if (json.success) setCurrentJob(json.data ?? MOCK_ACTIVE_JOB);
     } catch (error) {
       console.log("Error loading active job from backend, using fallback:", error);
     } finally {
@@ -106,9 +100,7 @@ export const TransporterActiveJobScreen: React.FC<
     }
   }, [BACKEND_URL]);
 
-  useEffect(() => {
-    fetchActiveJob();
-  }, [fetchActiveJob]);
+  useLiveRefresh(fetchActiveJob);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -225,80 +217,6 @@ export const TransporterActiveJobScreen: React.FC<
       navigation.navigate("TransporterNotifications");
     } else {
       setShowNotificationsModal(true);
-    }
-  };
-
-  // Pickup Confirmation Action
-  const handleConfirmPickup = () => {
-    if (currentJob.status === "Delivered") {
-      showAlert(ACTIVE_JOB_ALERTS.tripCompleted.title, ACTIVE_JOB_ALERTS.tripCompleted.message, {
-        type: "info",
-      });
-      return;
-    }
-
-    if (currentJob.status === "In Transit") {
-      const alert = ACTIVE_JOB_ALERTS.cargoAlreadyPickedUp(currentJob.cropName, currentJob.weight, currentJob.dropoff);
-      showAlert(
-        alert.title,
-        alert.message,
-        {
-          type: "info",
-          primaryButtonText: alert.primaryButtonText,
-          secondaryButtonText: alert.secondaryButtonText,
-          onPrimaryPress: () => {
-            navigation?.navigate?.("TransporterConfirmPickup", { job: currentJob });
-          },
-        }
-      );
-      return;
-    }
-
-    if (navigation?.navigate) {
-      navigation.navigate("TransporterConfirmPickup", { job: currentJob });
-    }
-  };
-
-  // Delivery Confirmation Action
-  const handleConfirmDelivery = () => {
-    if (currentJob.status === "Delivered") {
-      const alert = ACTIVE_JOB_ALERTS.jobAlreadyDelivered(currentJob.price);
-      showAlert(
-        alert.title,
-        alert.message,
-        {
-          type: "success",
-          primaryButtonText: alert.primaryButtonText,
-          secondaryButtonText: alert.secondaryButtonText,
-          onPrimaryPress: () => {
-            navigation?.navigate?.("TransporterConfirmDelivery", { job: currentJob });
-          },
-        }
-      );
-      return;
-    }
-
-    if (currentJob.status === "In Progress" || currentJob.status === "At Pickup") {
-      showAlert(
-        ACTIVE_JOB_ALERTS.pickupRequired.title,
-        ACTIVE_JOB_ALERTS.pickupRequired.message,
-        {
-          type: "warning",
-          primaryButtonText: ACTIVE_JOB_ALERTS.pickupRequired.primaryButtonText,
-          secondaryButtonText: ACTIVE_JOB_ALERTS.pickupRequired.secondaryButtonText,
-          onPrimaryPress: () => {
-            navigation?.navigate?.("TransporterConfirmPickup", { job: currentJob });
-          },
-          onSecondaryPress: () => {
-            navigation?.navigate?.("TransporterConfirmDelivery", { job: currentJob });
-          },
-        }
-      );
-      return;
-    }
-
-    if (navigation?.navigate) {
-      navigation.navigate("TransporterConfirmDelivery", { job: currentJob });
     }
   };
 
@@ -654,76 +572,10 @@ export const TransporterActiveJobScreen: React.FC<
             </Text>
           </View>
 
-          {/* ================= 3. ACTION BUTTONS ================= */}
-          {/* Button 1: Confirm Pickup */}
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={handleConfirmPickup}
-            className={`w-full rounded-2xl flex-row items-center justify-center mb-3 shadow-xs ${
-              currentJob.status === "In Transit" ||
-              currentJob.status === "Delivered"
-                ? "bg-[#16A34A]/80 opacity-80"
-                : "bg-[#00A859]"
-            } ${isExtraSmall ? "py-3" : "py-3.5 sm:py-4"}`}
-            style={{
-              elevation: 3,
-              shadowColor: "#00A859",
-              shadowOpacity: 0.2,
-              shadowRadius: 6,
-              shadowOffset: { width: 0, height: 3 },
-            }}
-          >
-            <Ionicons
-              name="cube-outline"
-              size={isExtraSmall ? 18 : 20}
-              color="#FFFFFF"
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              className={`font-bold text-white tracking-wide ${
-                isExtraSmall ? "text-[14px]" : "text-[15.5px]"
-              }`}
-            >
-              {currentJob.status === "In Transit" ||
-              currentJob.status === "Delivered"
-                ? ACTIVE_JOB_ACTIONS.pickupConfirmed
-                : ACTIVE_JOB_ACTIONS.confirmPickup}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Button 2: Confirm Delivery */}
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={handleConfirmDelivery}
-            className={`w-full rounded-2xl flex-row items-center justify-center shadow-xs ${
-              currentJob.status === "Delivered"
-                ? "bg-[#16A34A]"
-                : "bg-[#FF8C00]"
-            } ${isExtraSmall ? "py-3" : "py-3.5 sm:py-4"}`}
-            style={{
-              elevation: 3,
-              shadowColor: currentJob.status === "Delivered" ? "#16A34A" : "#FF8C00",
-              shadowOpacity: 0.2,
-              shadowRadius: 6,
-              shadowOffset: { width: 0, height: 3 },
-            }}
-          >
-            <Ionicons
-              name={currentJob.status === "Delivered" ? "checkmark-circle" : "checkmark-done-circle-outline"}
-              size={isExtraSmall ? 18 : 20}
-              color="#FFFFFF"
-              style={{ marginRight: 8 }}
-            />
-            <Text
-              className={`font-bold text-white tracking-wide ${
-                isExtraSmall ? "text-[14px]" : "text-[15.5px]"
-              }`}
-            >
-              {currentJob.status === "Delivered"
-                ? ACTIVE_JOB_ACTIONS.deliveryCompleted
-                : ACTIVE_JOB_ACTIONS.confirmDelivery}
-            </Text>
-          </TouchableOpacity>
+          <PickupAction
+            job={currentJob}
+            onPickup={() => navigation?.navigate?.("TransporterConfirmPickup", { job: currentJob })}
+          />
             </>
           )}
         </View>

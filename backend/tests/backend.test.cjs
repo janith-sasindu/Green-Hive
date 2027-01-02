@@ -273,7 +273,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const [[result]] = await db.query('SELECT COUNT(*) AS total FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = \'identity_documents\'');
     assert.equal(Number(result.total), 0);
     await status('GET', '/api/admin/health', 200);
-    await status('GET', '/api/health', 200);
+    assert.equal((await status('GET', '/api/health', 200)).sellerConfirmsDelivery, true);
     await status('GET', '/health', 200);
   });
 
@@ -346,6 +346,50 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     assert.equal((await row('SELECT status FROM fulfillment_requests WHERE id=?', [offer.id])).status, 'REJECTED');
   });
 
+  it('publishes a requirement delivery only after product payment and never for self pickup', async () => {
+    const buyer = actor(seller, 'seller');
+    const grower = actor(await fixture('farmer', true), 'farmer');
+    const driver = actor(transporter, 'transporter');
+    await buyer('POST', '/requirements', 400, { ...requirementForm, deliveryMethod: 'unknown' });
+    await buyer('POST', '/requirements', 400, { ...requirementForm, deliveryMethod: 'TRANSPORTATION', deliveryLocation: '  ' });
+    for (const deliveryMethod of ['SELF_PICKUP', 'TRANSPORTATION']) {
+      const productName = 'Delivery test ' + deliveryMethod;
+      const { data: { requirementId, state } } = await buyer('POST', '/requirements', 200, {
+        ...requirementForm, productName, deliveryMethod,
+      });
+      const requirement = state.requirements.find(item => item.id === requirementId);
+      assert.equal(requirement.deliveryMethod, deliveryMethod);
+      assert.equal(requirement.deliveryLocation, deliveryMethod === 'SELF_PICKUP' ? '' : 'Colombo');
+      const list = await grower('GET', '/requirements');
+      assert.equal(list.requirements.find(item => item.rawId === requirementId).deliveryMethod, deliveryMethod);
+      const jobs = async () => (await driver('GET', '/jobs/available')).data.filter(job => job.cropName === productName);
+      assert.equal((await jobs()).length, 0);
+      await grower('POST', '/requirements/' + requirementId + '/fulfill', 201, { offeredQuantityKg: 5, offeredPricePerKg: 100 });
+      const offer = await row('SELECT id FROM fulfillment_requests WHERE requirement_id=?', [requirementId]);
+      const source = { kind: 'fulfillment', requestId: offer.id };
+      const transport = { deliveryLocation: 'Colombo', requiredDate: '2099-01-01' };
+      const api = actor(seller, 'stripe');
+      await api('POST', '/product-payment', 409, { source, transport, checkoutId: randomUUID(),
+        deliveryMethod: deliveryMethod === 'SELF_PICKUP' ? 'TRANSPORTATION' : 'SELF_PICKUP' });
+      const checkoutId = randomUUID();
+      const { data } = await api('POST', '/product-payment', 200, { checkoutId, source, deliveryMethod, transport });
+      assert.equal((await jobs()).length, 0);
+      const intent = intents.get(data.clientSecret);
+      Object.assign(intent, { status: 'succeeded', amount_received: intent.amount });
+      const result = await api('GET', '/payment-status/' + checkoutId);
+      assert.equal(result.data.status, 'paid');
+      await api('GET', '/payment-status/' + checkoutId);
+      const open = await jobs();
+      assert.equal(open.length, deliveryMethod === 'SELF_PICKUP' ? 0 : 1);
+      if (open.length) {
+        assert.equal(open[0].orderId, result.data.orderId);
+        assert.equal(open[0].dropoff, 'Colombo');
+        assert.equal(open[0].pickup, validRegistration.location);
+        assert.equal(Number.parseFloat(open[0].weight), 5);
+      }
+    }
+  });
+
   it('updates a listing only for its owner and rejects a stale stock edit', async () => {
     const productId = await newProduct(farmer, tinyPng);
     const endpoint = '/products/' + productId;
@@ -393,14 +437,27 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await paidCheckout(seller, { jobId: order.transportJobId, offerId });
     await driver('GET', '/jobs/active');
     await driver2('POST', job + '/pickup', 404, {});
-    await driver('PATCH', job + '/delivery', 409, { receiverName: 'Test receiver' });
-    await driver('PATCH', job + '/pickup', 200, {});
     await buyer('POST', receipt, 409, {});
-    await driver('POST', job + '/delivery', 200, { receiverName: 'Test receiver' });
-    assert.equal((await row("SELECT status FROM payments WHERE order_id=? AND payment_type='transport_fee'", [order.id])).status, 'Released');
+    await driver('PATCH', job + '/delivery', 404, {});
+    await driver('PATCH', job + '/pickup', 200, {});
+    await driver('PATCH', job + '/pickup', 409, {});
+    await driver('POST', job + '/delivery', 404, {});
+    await driver('PATCH', job + '/status', 403, { status: 'Delivered' });
+    await actor(transporter, 'seller')('POST', receipt, 403, {});
+    await actor(await fixture('seller'), 'seller')('POST', receipt, 404, {});
+    assert.equal((await driver('GET', '/jobs/active')).data.status, 'In Transit');
+    assert.deepEqual((await driver('GET', '/home')).data.paymentSummary, { pendingRelease: 'Rs. 150', thisMonth: 'Rs. 0' });
+    assert.equal((await row("SELECT status FROM payments WHERE order_id=? AND payment_type='transport_fee'", [order.id])).status, 'Held in Escrow');
     assert.equal((await row("SELECT status FROM payments WHERE order_id=? AND payment_type='product_purchase'", [order.id])).status, 'Held in Escrow');
     await buyer('POST', receipt, 200, {});
     await buyer('POST', receipt, 409, {});
+    assert.equal((await driver('GET', '/jobs/active')).data, null);
+    assert.deepEqual((await driver('GET', '/home')).data.paymentSummary, { pendingRelease: 'Rs. 0', thisMonth: 'Rs. 150' });
+    const completedJob = await row('SELECT job_code, status, delivery_timestamp FROM transport_jobs WHERE id=?', [order.transportJobId]);
+    assert.equal(completedJob.status, 'Delivered');
+    assert.ok(completedJob.delivery_timestamp);
+    assert.equal(Number((await row("SELECT COUNT(*) AS total FROM payments WHERE order_id=? AND status='Released' AND released_at IS NOT NULL", [order.id])).total), 2);
+    assert.equal(Number((await row("SELECT COUNT(*) AS total FROM transporter_notifications WHERE transporter_id=? AND job_id=? AND type='payment'", [transporter.id,completedJob.job_code])).total), 1);
     assert.equal((await row('SELECT order_status FROM orders WHERE id=?', [order.id])).order_status, 'Completed');
     const notice = await row('SELECT id FROM seller_notifications WHERE seller_id=? LIMIT 1', [seller.id]);
     assert(notice);
@@ -413,7 +470,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     await driver('PATCH', '/notifications/read-all', 200, {});
   });
 
-  it('supports self-pickup and both alternate transport confirmation methods', async () => {
+  it('supports self-pickup and alternate transport pickup methods', async () => {
     const buyer = actor(seller, 'seller');
     const driver = actor(transporter, 'transporter');
     const productId = await newProduct(farmer);
@@ -428,7 +485,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     }
     const job = await assignJob();
     await driver('POST', job + '/pickup', 200, {});
-    await driver('PATCH', job + '/delivery', 200, { receiverName: 'Test receiver' });
+    await driver('PATCH', job + '/delivery', 404, {});
     const legacyJob = await assignJob();
     await driver('PATCH', legacyJob + '/status', 400, { status: 'Open' });
     await driver('PATCH', legacyJob + '/status', 200, { status: 'In Transit' });
@@ -662,7 +719,7 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     const product=options.find(o=>o.type==='product_purchase').id;
     const {data:{id}}=await api('POST','',200,{orderId:order.id,reason:'Other',description:'Missed delivery window',
       lines:[{paymentId:fee,amountMinor:5000},{paymentId:product,amountMinor:10000}]});
-    await driver('POST',job+'/delivery',200,{receiverName:'Buyer'});
+    await actor(seller,'seller')('POST','/orders/'+order.id+'/confirm-receipt',409,{});
     assert.equal((await row('SELECT status FROM payments WHERE id=?',[fee])).status,'Disputed');
     await actor(transporter,'refunds')('POST','/'+id+'/reply',200,{message:'Traffic delay',position:'agree'});
     assert.equal((await review('GET','/admin')).data.find(r=>r.id===id).lines.length,2);
@@ -777,14 +834,15 @@ describe('Integration against an isolated SQL database', { skip: integration }, 
     });
   });
 
-  it('does not mark the product payment complete when an admin releases only the transport fee', async () => {
+  it('prevents an admin from releasing the transport fee before seller confirmation', async () => {
     const paymentAdmin = await fixture('admin');
     const order = await newOrder(seller, await newProduct(farmer));
     const job = order.transportJobId;
     const { data: { offerId } } = await actor(transporter, 'transporter')('POST', '/jobs/' + job + '/offers', 201, { quotePrice: 125 });
     await paidCheckout(seller, { jobId: job, offerId });
     const fee = await row("SELECT id FROM payments WHERE order_id=? AND payment_type='transport_fee'", [order.id]);
-    await actor(paymentAdmin, 'admin')('PATCH', '/payments/' + fee.id + '/release', 200, {});
+    await actor(paymentAdmin, 'admin')('PATCH', '/payments/' + fee.id + '/release', 409, {});
+    assert.equal((await row('SELECT status FROM payments WHERE id=?', [fee.id])).status, 'Held in Escrow');
     const productPayment = await row("SELECT status FROM payments WHERE order_id=? AND payment_type='product_purchase'", [order.id]);
     assert.equal(productPayment.status, 'Held in Escrow');
     assert.equal((await row('SELECT payment_status FROM orders WHERE id=?', [order.id])).payment_status, 'Held by Green Hive');

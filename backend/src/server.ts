@@ -51,6 +51,7 @@ app.get('/api/health', (req: Request, res: Response) => {
   res.status(200).json({
     status: 'online',
     project: 'Green Hive REST API',
+    sellerConfirmsDelivery: true,
     uptime: process.uptime(),
   });
 });

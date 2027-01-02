@@ -139,7 +139,11 @@ export const RequirementDetailScreen = () => {
           </View>
 
           <View className="mt-4 gap-4">
-            <InfoRow icon="map-pin" label="Deliver to" value={requirement.deliveryLocation} />
+            {requirement.deliveryMethod === 'SELF_PICKUP' ? (
+              <InfoRow icon="map-pin" label="Delivery method" value="Self pickup from the farmer" />
+            ) : (
+              <InfoRow icon="map-pin" label={requirement.deliveryMethod ? 'Transporter delivery to' : 'Deliver to'} value={requirement.deliveryLocation} />
+            )}
             <InfoRow icon="calendar" label="Needed by" value={formatDate(requirement.deadlineDate)} />
           </View>
 

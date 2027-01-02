@@ -6,7 +6,8 @@ import { Card, Chip, FormField, PrimaryButton, Screen, ink } from '../../compone
 import { PRODUCT_CATEGORIES } from '../../constants/productCategories';
 import { useSeller } from '../../context/SellerContext';
 import { useSellerNavigation } from '../../hooks/useSellerNavigation';
-import type { ProductCategory } from '../../types/seller';
+import { DeliveryMethodPicker } from '../../components/seller/DeliveryMethodPicker';
+import type { DeliveryMethod, ProductCategory } from '../../types/seller';
 import { addDays, formatDate, formatLkr, toDateString } from '../../utils/format';
 import { parsePositiveNumber } from '../../utils/validation';
 
@@ -25,7 +26,7 @@ const MAX_PRICE_PER_KG = 100000;
 const MAX_DESCRIPTION_LENGTH = 300;
 
 type FieldErrors = Partial<
-  Record<'productName' | 'quantity' | 'maxBudget' | 'deliveryLocation' | 'description', string>
+  Record<'productName' | 'quantity' | 'maxBudget' | 'deliveryMethod' | 'deliveryLocation' | 'description', string>
 >;
 
 export const CreateRequirementScreen = () => {
@@ -37,6 +38,8 @@ export const CreateRequirementScreen = () => {
   const [category, setCategory] = useState<ProductCategory>(PRODUCT_CATEGORIES[0]);
   const [quantity, setQuantity] = useState('');
   const [maxBudget, setMaxBudget] = useState('');
+  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod | null>(null);
+  const needsTransport = deliveryMethod === 'TRANSPORTATION';
   const [deliveryLocation, setDeliveryLocation] = useState('');
   const [deadlineDays, setDeadlineDays] = useState(DEADLINE_OPTIONS[1].days);
   const [description, setDescription] = useState('');
@@ -55,9 +58,10 @@ export const CreateRequirementScreen = () => {
   else if (quantityKg > MAX_QUANTITY_KG) errors.quantity = `Quantity cannot be more than ${MAX_QUANTITY_KG} kg.`;
   if (maxBudgetPerKg === null) errors.maxBudget = 'Enter the most you will pay per kg.';
   else if (maxBudgetPerKg > MAX_PRICE_PER_KG) errors.maxBudget = `Price cannot be more than Rs. ${MAX_PRICE_PER_KG} per kg.`;
-  if (deliveryLocation.trim().length < MIN_LOCATION_LENGTH) {
+  if (!deliveryMethod) errors.deliveryMethod = 'Choose how you will receive the goods.';
+  if (needsTransport && deliveryLocation.trim().length < MIN_LOCATION_LENGTH) {
     errors.deliveryLocation = 'Enter the exact delivery address (at least 5 characters).';
-  } else if (deliveryLocation.trim().length > MAX_LOCATION_LENGTH) {
+  } else if (needsTransport && deliveryLocation.trim().length > MAX_LOCATION_LENGTH) {
     errors.deliveryLocation = `Delivery address must be ${MAX_LOCATION_LENGTH} characters or fewer.`;
   }
   if (description.length > MAX_DESCRIPTION_LENGTH) {
@@ -66,7 +70,7 @@ export const CreateRequirementScreen = () => {
   const visibleErrors: FieldErrors = showErrors ? errors : {};
 
   const handleSubmit = async () => {
-    if (Object.keys(errors).length > 0 || quantityKg === null || maxBudgetPerKg === null) {
+    if (!deliveryMethod || Object.keys(errors).length > 0 || quantityKg === null || maxBudgetPerKg === null) {
       setShowErrors(true);
       return;
     }
@@ -79,7 +83,8 @@ export const CreateRequirementScreen = () => {
         category,
         quantityNeededKg: quantityKg,
         maxBudgetPerKg,
-        deliveryLocation,
+        deliveryMethod,
+        deliveryLocation: needsTransport ? deliveryLocation.trim() : '',
         description,
         deadlineDate,
       });
@@ -151,15 +156,24 @@ export const CreateRequirementScreen = () => {
             </Text>
           )}
 
-          <FormField
-            label="Delivery address *"
-            icon="map-pin"
-            value={deliveryLocation}
-            onChangeText={setDeliveryLocation}
-            placeholder="Enter exact delivery address (e.g. No. 45, Main St, Kandy)"
-            maxLength={MAX_LOCATION_LENGTH}
-            error={visibleErrors.deliveryLocation}
-          />
+          <Text className={`mb-2 text-xs font-semibold ${ink.body}`}>Delivery method *</Text>
+          <View className="mb-4">
+            <DeliveryMethodPicker value={deliveryMethod} onChange={setDeliveryMethod} />
+            {visibleErrors.deliveryMethod && (
+              <Text accessibilityRole="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{visibleErrors.deliveryMethod}</Text>
+            )}
+          </View>
+          {needsTransport && (
+            <FormField
+              label="Delivery address *"
+              icon="map-pin"
+              value={deliveryLocation}
+              onChangeText={setDeliveryLocation}
+              placeholder="Street address and town"
+              maxLength={MAX_LOCATION_LENGTH}
+              error={visibleErrors.deliveryLocation}
+            />
+          )}
 
           <Text className={`mb-2 text-xs font-semibold ${ink.body}`}>Needed by</Text>
           <View className="flex-row flex-wrap gap-2">

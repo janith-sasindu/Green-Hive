@@ -24,7 +24,7 @@ export const AVAILABLE_JOBS_ROUTE_MODAL = {
   instructionsTitle: "Special Instructions",
   paymentProtectedTitle: "Direct Settlement",
   paymentProtectedDesc:
-    "Transportation fee settles directly upon successful delivery confirmation.",
+    "Your fee is released when the seller confirms delivery.",
   backButton: "Back",
   submitOfferButton: "Submit Offer",
 };

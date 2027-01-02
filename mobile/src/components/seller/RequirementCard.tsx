@@ -31,6 +31,14 @@ export const RequirementCard = ({ requirement, pendingRequests, onPress }: Requi
       <Text className={`mt-0.5 text-xs ${ink.muted}`}>
         Up to {formatLkr(requirement.maxBudgetPerKg)}/kg · {requirement.category}
       </Text>
+      {requirement.deliveryMethod && (
+        <View className="mt-2 flex-row items-center">
+          <Feather name={requirement.deliveryMethod === 'SELF_PICKUP' ? 'map-pin' : 'truck'} size={14} color={theme.iconMuted} />
+          <Text className={`ml-1.5 text-xs ${ink.body}`}>
+            {requirement.deliveryMethod === 'SELF_PICKUP' ? 'Self pickup' : 'Transporter required'}
+          </Text>
+        </View>
+      )}
       <View className="mt-3 flex-row items-center justify-between">
         <View className="flex-row items-center">
           <Feather name="clock" size={13} color={theme.iconMuted} />

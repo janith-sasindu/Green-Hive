@@ -77,7 +77,7 @@ const buildFarmerTimeline = (order: FarmerOrder): TimelineStep[] => {
     },
     {
       title: "Goods picked up",
-      description: "Product payment milestone marked settled",
+      description: "The transporter collected the goods",
       done: inTransit || delivered || completed,
     },
     {
@@ -87,7 +87,7 @@ const buildFarmerTimeline = (order: FarmerOrder): TimelineStep[] => {
     },
     {
       title: "Receipt confirmed",
-      description: "Transportation fee milestone marked settled",
+      description: "The buyer confirms delivery and releases held payments",
       done: completed,
     },
   ];
@@ -108,7 +108,7 @@ const getNextStepText = (order: FarmerOrder): string => {
     return "Buyer will collect the goods from your farm and confirm receipt.";
   }
   if (status === "delivered" || tStatus === "delivered") {
-    return "The transporter marked this order as delivered. Waiting for buyer to confirm receipt.";
+    return "Waiting for the buyer to confirm receipt.";
   }
   if (status === "in transit" || tStatus === "in transit") {
     return "Your goods are on the way to the buyer.";

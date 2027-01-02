@@ -33,7 +33,7 @@ export interface ActiveTransportJob {
     dbId?: number | string;
     cropName: string;
     weight: string;
-    status: "In Progress" | "At Pickup" | "In Transit" | "Delivered";
+    status: "Assigned" | "In Progress" | "At Pickup" | "In Transit" | "Delivered";
     pickup: string;
     dropoff: string;
     distance: string;

@@ -135,7 +135,8 @@ describe('reserving an order from a fulfillment request', () => {
   });
 
   it('cannot reserve a requirement past its deadline', () => {
-    const late = new Date('2027-01-01T00:00:00');
+    const late = new Date(state.requirements.find(item => item.id === 1)!.deadlineDate + 'T12:00:00');
+    late.setDate(late.getDate() + 1);
 
     expect(() =>
       placeOrder(state, { source: { kind: 'fulfillment', requestId: 1 }, deliveryMethod: 'SELF_PICKUP' }, late),
@@ -149,6 +150,7 @@ describe('requirements', () => {
     category: 'Vegetables' as const,
     quantityNeededKg: 120,
     maxBudgetPerKg: 75,
+    deliveryMethod: 'TRANSPORTATION' as const,
     deliveryLocation: 'Colombo 07',
     description: ' Firm ',
     deadlineDate: '2026-11-10',
@@ -159,6 +161,22 @@ describe('requirements', () => {
 
     expect(requirement).toMatchObject({ productName: 'Pumpkin', description: 'Firm', status: 'OPEN' });
     expect(next.requirements[0]).toBe(requirement);
+  });
+
+  it('clears an unused delivery address for pickup and requires one for a transporter', () => {
+    const { requirement } = createRequirement(state, { ...input, deliveryMethod: 'SELF_PICKUP' }, NOW);
+    expect(requirement).toMatchObject({ deliveryMethod: 'SELF_PICKUP', deliveryLocation: '' });
+    expect(() => createRequirement(state, { ...input, deliveryLocation: '  ' }, NOW)).toThrow('delivery address');
+  });
+
+  it('keeps the posted delivery method when accepting an offer', () => {
+    const source = { kind: 'fulfillment' as const, requestId: 1 };
+    state.requirements.find(item => item.id === 1)!.deliveryMethod = 'TRANSPORTATION';
+    expect(() => placeOrder(state, { source, deliveryMethod: 'SELF_PICKUP' }, NOW)).toThrow('delivery method');
+    const result = placeOrder(state, { source, deliveryMethod: 'TRANSPORTATION', transport }, NOW);
+    expect(result.state.transportJobs.find(job => job.orderId === result.order.id)).toMatchObject({
+      status: 'OPEN_FOR_BIDS', deliveryLocation: transport.deliveryLocation, quantityKg: 200,
+    });
   });
 
   it('rejects an empty product or a zero quantity', () => {
@@ -233,8 +251,16 @@ describe('confirming receipt', () => {
     expect(() => confirmReceipt(state, 2, NOW)).toThrow('cannot be confirmed');
   });
 
-  it('is refused after pickup until the transporter confirms delivery', () => {
-    expect(() => confirmReceipt(state, 1, NOW)).toThrow('cannot be confirmed');
+  it('lets the seller confirm delivery after pickup unless a refund is under review', () => {
+    const order = state.orders.find(item => item.id === 1)!;
+    expect(order.status).toBe('PICKED_UP');
+    expect(canConfirmReceipt({ ...order, refundHold: true })).toBe(false);
+    expect(canConfirmReceipt(order)).toBe(true);
+    const done = confirmReceipt(state, 1, NOW);
+    expect(done.orders.find(item => item.id === 1)).toMatchObject({
+      status: 'COMPLETED', transportPaymentStatus: 'RELEASED', productPaymentStatus: 'RELEASED',
+    });
+    expect(done.transportJobs.find(job => job.id === order.transportJobId)?.status).toBe('GOODS_DELIVERED');
   });
 
   it('is refused a second time', () => {

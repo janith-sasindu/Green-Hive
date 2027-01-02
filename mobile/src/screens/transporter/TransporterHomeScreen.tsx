@@ -1,3 +1,4 @@
+import { PickupAction } from "./PickupAction";
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { authenticatedFetch as fetch } from "../../api/client";
 import { confirmAction, performSignOut } from "../../utils/platformAlert";
@@ -138,52 +139,8 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
   useLiveRefresh(fetchDashboardData);
 
   const handleConfirmPickup = () => {
-    if (activeJob.status === "In Transit" || activeJob.status === "Delivered") {
-      const alertData = HOME_ALERTS.pickupAlreadyConfirmed(
-        activeJob.cropName,
-        activeJob.weight,
-        activeJob.status
-      );
-      Alert.alert(
-        alertData.title,
-        alertData.message,
-        [
-          { text: alertData.viewTripButton, onPress: () => navigation?.navigate?.("TransporterActiveJob") },
-          { text: alertData.okButton, style: "cancel" },
-        ]
-      );
-      return;
-    }
-    if (navigation?.navigate) {
-      navigation.navigate("TransporterConfirmPickup", { job: activeJob });
-    }
-  };
-
-  const handleConfirmDelivery = () => {
-    if (showJobDetailsModal) {
-      setShowJobDetailsModal(false);
-    }
-    if (activeJob.status === "Delivered") {
-      const alertData = HOME_ALERTS.deliveryAlreadyConfirmed(activeJob.price);
-      Alert.alert(
-        alertData.title,
-        alertData.message,
-        [
-          {
-            text: alertData.viewDetailsButton,
-            onPress: () =>
-              navigation?.navigate?.("TransporterConfirmDelivery", {
-                job: activeJob,
-              }),
-          },
-          { text: alertData.okButton, style: "cancel" },
-        ]
-      );
-      return;
-    }
-    if (navigation?.navigate) {
-      navigation.navigate("TransporterConfirmDelivery", { job: activeJob });
-    }
+    setShowJobDetailsModal(false);
+    navigation?.navigate?.("TransporterConfirmPickup", { job: activeJob });
   };
 
   const handleMakeOffer = (jobId: string, cropInfo: string) => {
@@ -983,52 +940,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 ) : null}
               </View>
 
-              {/* Action Buttons Row */}
-              <View className="mt-3.5 flex-row gap-2 sm:gap-2.5">
-                {/* Confirm Pickup Button */}
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleConfirmPickup}
-                  className={`flex-1 items-center justify-center rounded-xl bg-[#059669] shadow-xs px-2 ${isExtraSmall ? "h-9" : isSmallDevice ? "h-10" : "h-11"
-                    }`}
-                >
-                  <Text
-                    className={`font-bold text-white ${isExtraSmall
-                        ? "text-[11px]"
-                        : isSmallDevice
-                          ? "text-[12px]"
-                          : "text-[13px]"
-                      }`}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                  >
-                    {HOME_ACTIVE_JOB_SECTION.confirmPickupButton}
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Confirm Delivery Button */}
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  onPress={handleConfirmDelivery}
-                  className={`flex-1 items-center justify-center rounded-xl bg-[#FF8C00] shadow-xs px-2 ${isExtraSmall ? "h-9" : isSmallDevice ? "h-10" : "h-11"
-                    }`}
-                >
-                  <Text
-                    className={`font-bold text-white ${isExtraSmall
-                        ? "text-[11px]"
-                        : isSmallDevice
-                          ? "text-[12px]"
-                          : "text-[13px]"
-                      }`}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                  >
-                    {HOME_ACTIVE_JOB_SECTION.confirmDeliveryButton}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <PickupAction job={activeJob} onPickup={handleConfirmPickup} />
             </View>
           </View>
 
@@ -1703,7 +1615,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
 
       {/* ================= MODAL: JOB DETAILS ================= */}
       <Modal
-        visible={showJobDetailsModal}
+        visible={showJobDetailsModal && !!activeJob.id}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => {
@@ -1785,28 +1697,7 @@ export const TransporterHomeScreen = ({ navigation }: TransporterHomeScreenProps
                 </View>
               </View>
 
-              {/* Status update buttons */}
-              <View className="gap-2.5 sm:gap-3">
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleConfirmPickup}
-                  className="rounded-2xl bg-[#059669] py-3 sm:py-3.5 items-center justify-center shadow-xs"
-                >
-                  <Text className="text-sm font-bold text-white">
-                    {HOME_ACTIVE_JOB_MODAL.confirmPickupButton}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={handleConfirmDelivery}
-                  className="rounded-2xl bg-[#FF8C00] py-3 sm:py-3.5 items-center justify-center shadow-xs"
-                >
-                  <Text className="text-sm font-bold text-white">
-                    {HOME_ACTIVE_JOB_MODAL.confirmDeliveryButton}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <PickupAction job={activeJob} onPickup={handleConfirmPickup} />
             </View>
           </SmoothScrollView>
         </SafeAreaView>

@@ -64,13 +64,10 @@ export const getDashboardStats = (orders: Order[]): DashboardStats => ({
     .reduce((sum, order) => sum + getOrderTotal(order), 0),
 });
 
-/**
- * Self pickup orders are confirmed when the seller collects the goods. Transported orders
- * can only be confirmed after the transporter has confirmed delivery.
- */
+/** The seller confirms delivery after pickup. DELIVERED supports older orders awaiting receipt. */
 export const canConfirmReceipt = (order: Order): boolean =>
   !order.refundHold && order.productPaymentStatus !== 'REFUNDED' &&
-  (order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : order.status === 'DELIVERED');
+  (order.deliveryMethod === 'SELF_PICKUP' ? order.status === 'PAYMENT_HELD' : isInTransit(order));
 
 /** A requirement stops accepting fulfillment requests once it is reserved or past its deadline. */
 export const getRequirementStatus = (
@@ -144,6 +141,9 @@ export function placeOrder(
     const requirement = requirements.find((item) => item.id === request.requirementId);
     if (!requirement || getRequirementStatus(requirement, now) !== 'OPEN') {
       throw new Error('This requirement is no longer open.');
+    }
+    if (requirement.deliveryMethod && requirement.deliveryMethod !== deliveryMethod) {
+      throw new Error('The delivery method must match the posted requirement.');
     }
 
     // Reserving one farmer closes the requirement and declines the other pending requests
@@ -240,14 +240,20 @@ export function createRequirement(
   if (!productName) throw new Error('Enter the product you need.');
   if (!(input.quantityNeededKg > 0)) throw new Error('Enter the quantity you need.');
   if (!(input.maxBudgetPerKg > 0)) throw new Error('Enter your maximum price per kg.');
-  if (!input.deliveryLocation.trim()) throw new Error('Enter a delivery location.');
+  if (input.deliveryMethod !== 'SELF_PICKUP' && input.deliveryMethod !== 'TRANSPORTATION') {
+    throw new Error('Choose self pickup or a transporter.');
+  }
+  const deliveryLocation = input.deliveryMethod === 'SELF_PICKUP' ? '' : input.deliveryLocation.trim();
+  if (input.deliveryMethod === 'TRANSPORTATION' && (deliveryLocation.length < 5 || deliveryLocation.length > 150)) {
+    throw new Error('Enter a delivery address between 5 and 150 characters.');
+  }
 
   const requirement: SellerRequirement = {
     ...input,
     id: nextId(state.requirements),
     sellerId: state.profile.id,
     productName,
-    deliveryLocation: input.deliveryLocation.trim(),
+    deliveryLocation,
     description: input.description.trim(),
     status: 'OPEN',
     createdAt: now.toISOString(),
@@ -359,7 +365,7 @@ export function confirmReceipt(state: SellerState, orderId: number, now: Date = 
             ...item,
             status: 'COMPLETED',
             productPaymentStatus: 'RELEASED',
-            transportPaymentStatus: transported ? 'RELEASED' : item.transportPaymentStatus,
+            transportPaymentStatus: transported && item.transportPaymentStatus === 'HELD' ? 'RELEASED' : item.transportPaymentStatus,
             completedAt: now.toISOString(),
           }
         : item,

@@ -239,7 +239,7 @@ export const FarmerRequirementsScreen = ({
                     </Text>
                   </Text>
                   <Text style={{ color: t.subText }} className="text-[12px] mt-1">
-                    📍 {req.location} · ⏰ {req.deadline}
+                    {req.deliveryMethod === "SELF_PICKUP" ? "Seller pickup" : req.deliveryMethod === "TRANSPORTATION" ? "Transporter to " + req.location : req.location} · ⏰ {req.deadline}
                   </Text>
                   {hasOffered && (
                     <Text className="text-xs text-[#16A34A] font-semibold mt-1.5">
@@ -261,18 +261,6 @@ export const FarmerRequirementsScreen = ({
                         participantAvatarUrl: req.buyerAvatarUri ?? null,
                         participantRole: "seller",
                         contextLabel: req.cropName,
-                        requirementAdId: req.rawId,
-                        adPreview: {
-                          kind: "requirement",
-                          id: req.rawId,
-                          title: req.cropName,
-                          category: req.category,
-                          pricePerKg: req.targetPriceValue,
-                          quantityAvailable: req.quantityValue,
-                          unit: req.unit || "kg",
-                          location: req.location,
-                          imageUrl: null,
-                        },
                       })
                     }
                     activeOpacity={0.8}
@@ -343,7 +331,7 @@ export const FarmerRequirementsScreen = ({
                   • Target Price: {selectedReq?.targetPrice}
                 </Text>
                 <Text className="text-xs text-[#166534] mt-0.5">
-                  • Delivery: {selectedReq?.location} ({selectedReq?.deadline})
+                  • {selectedReq?.deliveryMethod === "SELF_PICKUP" ? "Seller pickup" : "Delivery to " + selectedReq?.location} ({selectedReq?.deadline})
                 </Text>
               </View>
 
