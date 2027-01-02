@@ -7,7 +7,8 @@ import { EMAIL_VALIDATION_MESSAGE, isValidEmail, verifyEmailOtpToken } from '../
 import {
   ensureTransportLocationColumns,
   findSriLankaCoordinates,
-  haversineDistanceKm,
+  formatDurationLabel,
+  getFastestRouteDistances,
 } from '../utils/locationUtils';
 import {
   DEFAULT_TRANSPORTER_PROFILE,
@@ -817,16 +818,24 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
 
     const [rows] = await pool.query<RowDataPacket[]>(query, params);
 
-    let availableJobs = rows.map((row) => {
+    const routeDistances = hasValidLocation
+      ? await getFastestRouteDistances(
+          { lat: userLat, lng: userLng },
+          rows.map((row) =>
+            row.pickup_lat != null && row.pickup_lng != null
+              ? { lat: Number(row.pickup_lat), lng: Number(row.pickup_lng) }
+              : findSriLankaCoordinates(row.pickup_location)
+          )
+        )
+      : [];
+
+    let availableJobs = rows.map((row, index) => {
       const schedule = formatJobSchedule(row.scheduled_date);
-      const pickupCoords =
-        row.pickup_lat != null && row.pickup_lng != null
-          ? { lat: Number(row.pickup_lat), lng: Number(row.pickup_lng) }
-          : findSriLankaCoordinates(row.pickup_location);
-      const distanceKm =
-        hasValidLocation && pickupCoords
-          ? haversineDistanceKm(userLat, userLng, pickupCoords.lat, pickupCoords.lng)
-          : null;
+      const routeInfo = hasValidLocation ? routeDistances[index] ?? null : null;
+      const distanceKm = routeInfo ? routeInfo.distanceKm : null;
+      const durationMinutes = routeInfo ? routeInfo.durationMinutes : null;
+      const distanceType = routeInfo ? routeInfo.source : undefined;
+      const durationLabel = formatDurationLabel(durationMinutes);
 
       return {
         id: row.job_code || `#TR-${row.id}`,
@@ -844,8 +853,13 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
         pickupTime: schedule.combinedStr,
         price: `Rs. ${Number(row.fee).toLocaleString()}`,
         rawFee: Number(row.fee),
-        distance: distanceKm !== null ? `${distanceKm} km away` : 'Approx. 95 km',
+        distance:
+          distanceKm !== null
+            ? `${distanceKm} km${distanceType === 'route' ? ' route' : ''}${durationLabel ? ` (~${durationLabel})` : ''}`
+            : 'Approx. 95 km',
         distanceKm,
+        durationMinutes,
+        distanceType,
         vehicleType: row.vehicle_type || '',
         farmerName: row.farmer_name || '',
         farmerPhone: row.farmer_phone || '',
@@ -860,25 +874,47 @@ export const getAvailableJobs = async (req: Request, res: Response) => {
       };
     });
 
+    const compareNearest = (
+      a: (typeof availableJobs)[number],
+      b: (typeof availableJobs)[number]
+    ) => {
+      if (a.distanceKm === null && b.distanceKm === null) return 0;
+      if (a.distanceKm === null) return 1;
+      if (b.distanceKm === null) return -1;
+      return a.distanceKm - b.distanceKm;
+    };
+
     if (hasRadiusFilter) {
-      availableJobs = availableJobs.filter(
-        (job) => job.distanceKm !== null && job.distanceKm <= parsedRadius
-      );
+      const inRadiusJobs = availableJobs
+        .filter((job) => job.distanceKm !== null && job.distanceKm <= parsedRadius)
+        .sort(compareNearest);
+
+      const outsideRadiusJobs = availableJobs
+        .filter((job) => job.distanceKm === null || job.distanceKm > parsedRadius)
+        .sort(compareNearest);
+
+      return res.status(200).json({
+        success: true,
+        totalCount: inRadiusJobs.length,
+        data: inRadiusJobs,
+        outsideRadiusJobs,
+        radiusApplied: true,
+        radiusKm: parsedRadius,
+        inRadiusCount: inRadiusJobs.length,
+        outsideRadiusCount: outsideRadiusJobs.length,
+      });
     }
 
     if (sortBy === 'nearest' || (hasValidLocation && !sortBy)) {
-      availableJobs.sort((a, b) => {
-        if (a.distanceKm === null && b.distanceKm === null) return 0;
-        if (a.distanceKm === null) return 1;
-        if (b.distanceKm === null) return -1;
-        return a.distanceKm - b.distanceKm;
-      });
+      availableJobs.sort(compareNearest);
     }
 
     return res.status(200).json({
       success: true,
       totalCount: availableJobs.length,
       data: availableJobs,
+      outsideRadiusJobs: [],
+      radiusApplied: false,
     });
   } catch (error: any) {
     console.error('Error fetching available jobs:', error);

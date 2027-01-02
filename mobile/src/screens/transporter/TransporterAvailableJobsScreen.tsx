@@ -23,6 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { SmoothScrollView } from "../../components/common/SmoothScrollView";
 import { useTransporterTheme } from "../../context/TransporterThemeContext";
+import { formatDrivingDuration, getFastestDrivingDistances } from "../../utils/sriLankaLocation";
 
 // Mock Data imported from dedicated transporter data folder
 import {
@@ -71,6 +72,8 @@ export const TransporterAvailableJobsScreen = ({
   const avatarUri = MOCK_TRANSPORTER_PROFILE.avatarUri || profile.avatarUri;
   const [availableJobs, setAvailableJobs] =
     useState<AvailableTransportJob[]>(MOCK_AVAILABLE_JOBS);
+  const [outsideRadiusJobs, setOutsideRadiusJobs] =
+    useState<AvailableTransportJob[]>([]);
   const [notifications] =
     useState<TransporterNotificationItem[]>(MOCK_NOTIFICATIONS);
   const [loading, setLoading] = useState(true);
@@ -111,7 +114,67 @@ export const TransporterAvailableJobsScreen = ({
       const response = await fetch(requestUrl);
       const json = await response.json();
       if (json.success && Array.isArray(json.data)) {
-        setAvailableJobs(json.data);
+        const compareByDistance = (a: AvailableTransportJob, b: AvailableTransportJob) => {
+          if (a.distanceKm == null && b.distanceKm == null) return 0;
+          if (a.distanceKm == null) return 1;
+          if (b.distanceKm == null) return -1;
+          return a.distanceKm - b.distanceKm;
+        };
+
+        const rawInRadius: AvailableTransportJob[] = json.data;
+        const rawOutside: AvailableTransportJob[] = Array.isArray(json.outsideRadiusJobs)
+          ? json.outsideRadiusJobs
+          : [];
+        let combined: AvailableTransportJob[] = [...rawInRadius, ...rawOutside];
+
+        if (liveCoords && combined.length > 0) {
+          const needsRouteLookup = combined.some(
+            (job) => job.distanceType !== "route" || job.distanceKm == null
+          );
+
+          if (needsRouteLookup) {
+            const clientRoutes = await getFastestDrivingDistances(
+              liveCoords.lat,
+              liveCoords.lng,
+              combined.map((job) => job.pickupLocationDetail || job.pickup)
+            );
+            combined = combined.map((job, idx) => {
+              if (job.distanceType === "route" && job.distanceKm != null) {
+                return job;
+              }
+              const route = clientRoutes[idx];
+              if (!route) return job;
+              const durText = formatDrivingDuration(route.durationMinutes);
+              return {
+                ...job,
+                distanceKm: route.distanceKm,
+                durationMinutes: route.durationMinutes,
+                distanceType: route.source,
+                distance: `${route.distanceKm} km${route.source === "route" ? " route" : ""}${
+                  durText ? ` (~${durText})` : ""
+                }`,
+              };
+            });
+          }
+        }
+
+        if (liveCoords && appliedRadiusKm !== null && appliedRadiusKm > 0) {
+          const strictlyInRadius = combined
+            .filter((job) => job.distanceKm != null && job.distanceKm <= appliedRadiusKm)
+            .sort(compareByDistance);
+          const strictlyOutside = combined
+            .filter((job) => job.distanceKm == null || job.distanceKm > appliedRadiusKm)
+            .sort(compareByDistance);
+
+          setAvailableJobs(strictlyInRadius);
+          setOutsideRadiusJobs(strictlyOutside);
+        } else {
+          if (liveCoords) {
+            combined.sort(compareByDistance);
+          }
+          setAvailableJobs(combined);
+          setOutsideRadiusJobs([]);
+        }
       } else if (!response.ok) {
         setFetchError(json.message || "Unable to load available transport jobs.");
       }
@@ -140,11 +203,18 @@ export const TransporterAvailableJobsScreen = ({
         return null;
       }
 
-      let position = await Location.getLastKnownPositionAsync({});
-      if (!position) {
+      let position: Location.LocationObject | null = null;
+      try {
         position = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
+      } catch {
+        position = await Location.getLastKnownPositionAsync({});
+      }
+
+      if (!position) {
+        setLocationError("Unable to detect your GPS location right now. Check GPS and try again.");
+        return null;
       }
 
       const coords = {
@@ -152,6 +222,11 @@ export const TransporterAvailableJobsScreen = ({
         lng: position.coords.longitude,
       };
       setLiveCoords(coords);
+
+      const typedRadius = parseRadiusKm(radiusInput);
+      if (typedRadius !== null && appliedRadiusKm === null) {
+        setAppliedRadiusKm(typedRadius);
+      }
 
       try {
         const places = await Location.reverseGeocodeAsync({
@@ -216,6 +291,7 @@ export const TransporterAvailableJobsScreen = ({
     setAppliedRadiusKm(null);
     setLiveCoords(null);
     setDetectedArea("");
+    setOutsideRadiusJobs([]);
     setLocationError("");
   };
 
@@ -302,7 +378,8 @@ export const TransporterAvailableJobsScreen = ({
   };
 
   const getSpecialInstructions = (job?: AvailableTransportJob | null) => {
-    return (
+  return (
+
       job?.specialInstructions ||
       defaultFallbackJob.specialInstructions ||
       ""
@@ -310,7 +387,8 @@ export const TransporterAvailableJobsScreen = ({
   };
 
   const getPickupAddress = (job?: AvailableTransportJob | null) => {
-    return (
+  return (
+
       job?.pickupLocationDetail ||
       job?.pickup ||
       defaultFallbackJob.pickup
@@ -318,7 +396,8 @@ export const TransporterAvailableJobsScreen = ({
   };
 
   const getDeliveryAddress = (job?: AvailableTransportJob | null) => {
-    return (
+  return (
+
       job?.dropoffLocationDetail ||
       job?.dropoff ||
       defaultFallbackJob.dropoff
@@ -351,7 +430,8 @@ export const TransporterAvailableJobsScreen = ({
   };
 
   if (submittingOfferJob) {
-    return (
+  return (
+
       <TransporterSubmitOfferScreen
         job={submittingOfferJob}
         navigation={navigation}
@@ -362,7 +442,8 @@ export const TransporterAvailableJobsScreen = ({
   }
 
   if (showNotificationsPage) {
-    return (
+  return (
+
       <TransporterNotificationsScreen
         navigation={navigation}
         onBack={() => setShowNotificationsPage(false)}
@@ -370,6 +451,189 @@ export const TransporterAvailableJobsScreen = ({
       />
     );
   }
+
+  const renderJobCard = (job: AvailableTransportJob, isOutsideRadius = false) => (
+    <TouchableOpacity
+      key={job.id}
+      activeOpacity={0.88}
+      onPress={() => setSelectedJob(job)}
+      className={`rounded-3xl bg-white dark:bg-slate-800 border shadow-xs ${
+        isOutsideRadius
+          ? "border-amber-200/80 dark:border-amber-800/60"
+          : "border-gray-100 dark:border-slate-700"
+      } ${isExtraSmall ? "p-3.5" : isSmallDevice ? "p-4" : "p-5"}`}
+      style={{
+        elevation: 2,
+        shadowColor: "#000",
+        shadowOpacity: 0.04,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 2 },
+      }}
+    >
+      {/* Header row: Job ID, Distance Badge & Open Pill Badge */}
+      <View className="flex-row items-center justify-between mb-1.5 flex-wrap gap-1.5">
+        <Text
+          className={`font-semibold text-gray-400 dark:text-slate-400 ${
+            isSmallDevice ? "text-[11px]" : "text-xs"
+          }`}
+          numberOfLines={1}
+        >
+          {job.id}
+        </Text>
+        <View className="flex-row items-center gap-1.5 flex-wrap">
+          {isOutsideRadius ? (
+            <View className="rounded-full bg-slate-100 dark:bg-slate-700 px-2 py-0.5">
+              <Text className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                Outside Radius
+              </Text>
+            </View>
+          ) : null}
+          {job.distanceKm != null ? (
+            <View
+              className={`flex-row items-center rounded-full border px-2 py-0.5 ${
+                isOutsideRadius
+                  ? "bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800"
+                  : "bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800"
+              }`}
+            >
+              <Ionicons
+                name="navigate"
+                size={11}
+                color={isOutsideRadius ? "#D97706" : "#16A34A"}
+              />
+              <Text
+                className={`ml-1 text-[11px] font-bold ${
+                  isOutsideRadius
+                    ? "text-amber-700 dark:text-amber-300"
+                    : "text-emerald-700 dark:text-emerald-300"
+                }`}
+              >
+                {job.distanceKm} km {job.distanceType === "route" ? "route" : "pickup"}
+                {formatDrivingDuration(job.durationMinutes)
+                  ? ` · ${formatDrivingDuration(job.durationMinutes)}`
+                  : ""}
+              </Text>
+            </View>
+          ) : null}
+          <View className="rounded-full bg-amber-100/70 dark:bg-amber-500/20 px-2.5 py-0.5">
+            <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
+              {job.status}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Crop Name */}
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.85}
+        className={`font-extrabold text-gray-900 dark:text-white mb-2 sm:mb-2.5 ${
+          isExtraSmall
+            ? "text-[15px]"
+            : isSmallDevice
+            ? "text-[16px]"
+            : "text-[18px]"
+        }`}
+      >
+        {job.cropName}
+      </Text>
+
+      {/* Details List */}
+      <View className="space-y-1.5 sm:space-y-2 gap-1.5 sm:gap-2">
+        {/* Weight row */}
+        <View className="flex-row items-center">
+          <View className="w-5 items-center justify-center mr-2">
+            <Ionicons
+              name="cube-outline"
+              size={isSmallDevice ? 15 : 16}
+              color={colors.iconMuted}
+            />
+          </View>
+          <Text
+            className={`font-medium text-gray-600 dark:text-slate-300 ${
+              isSmallDevice ? "text-[11.5px]" : "text-xs"
+            }`}
+          >
+            {job.weight}
+          </Text>
+        </View>
+
+        {/* Pickup location row (green dot) */}
+        <View className="flex-row items-center">
+          <View className="w-5 items-center justify-center mr-2">
+            <View className="h-2 w-2 rounded-full bg-[#16A34A]" />
+          </View>
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            className={`font-medium text-gray-600 dark:text-slate-300 flex-1 ${
+              isSmallDevice ? "text-[11.5px]" : "text-xs"
+            }`}
+          >
+            Start: {job.pickup}
+            {job.distanceKm != null
+              ? ` (${job.distanceKm} km ${job.distanceType === "route" ? "by road" : "away"}${
+                  formatDrivingDuration(job.durationMinutes)
+                    ? `, ~${formatDrivingDuration(job.durationMinutes)}`
+                    : ""
+                })`
+              : ""}
+          </Text>
+        </View>
+
+        {/* Dropoff location row (red dot) */}
+        <View className="flex-row items-start">
+          <View className="w-5 items-center justify-center mr-2 mt-1">
+            <View className="h-2 w-2 rounded-full bg-[#EF4444]" />
+          </View>
+          <Text
+            className={`font-medium text-gray-600 dark:text-slate-300 flex-1 ${
+              isSmallDevice ? "text-[11.5px]" : "text-xs"
+            }`}
+          >
+            {job.dropoff}
+          </Text>
+        </View>
+      </View>
+
+      {/* Footer row: Date/Time and "View Job >" button */}
+      <View className="flex-row items-center justify-between pt-2.5 sm:pt-3 mt-1 border-t border-gray-100/80 dark:border-slate-700">
+        <View className="flex-row items-center flex-1 pr-2">
+          <Ionicons
+            name="time-outline"
+            size={isSmallDevice ? 13 : 14}
+            color={colors.iconMuted}
+          />
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            className={`font-medium text-gray-400 dark:text-slate-400 ml-1.5 flex-1 ${
+              isSmallDevice ? "text-[11px]" : "text-[11.5px]"
+            }`}
+          >
+            {job.pickupTime}
+          </Text>
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => setSelectedJob(job)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          className="flex-row items-center py-1 pl-2"
+        >
+          <Text
+            className={`font-bold text-[#D97706] dark:text-amber-400 ${
+              isSmallDevice ? "text-[11.5px]" : "text-xs"
+            }`}
+          >
+            {AVAILABLE_JOBS_CARD.viewJobButton}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
     <View className="flex-1 bg-[#F5F8F6] dark:bg-slate-900">
@@ -599,7 +863,8 @@ export const TransporterAvailableJobsScreen = ({
                 { label: "100 km", value: 100 },
               ].map((preset) => {
                 const active = appliedRadiusKm === preset.value;
-                return (
+              return (
+
                   <TouchableOpacity
                     key={preset.label}
                     activeOpacity={0.75}
@@ -645,178 +910,90 @@ export const TransporterAvailableJobsScreen = ({
             {liveCoords && appliedRadiusKm
               ? `${availableJobs.length} ${availableJobs.length === 1 ? "job" : "jobs"} within ${appliedRadiusKm} km${
                   detectedArea ? ` near ${detectedArea}` : ""
-                }`
+                }${outsideRadiusJobs.length > 0 ? ` · ${outsideRadiusJobs.length} outside radius` : ""}`
               : AVAILABLE_JOBS_HEADER.countSubtitle(availableJobs.length)}
           </Text>
         </View>
 
         {/* Job Cards List or Empty State */}
         <View className="px-4 sm:px-5 space-y-3 sm:space-y-3.5 gap-3 sm:gap-3.5">
-          {loading && availableJobs.length === 0 ? (
+          {loading && availableJobs.length === 0 && outsideRadiusJobs.length === 0 ? (
             <View className="mt-10 items-center justify-center rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 p-8">
               <ActivityIndicator size="large" color="#E68A00" />
               <Text className="mt-3 text-sm font-medium text-gray-500 dark:text-slate-400">
                 Loading available transport jobs...
               </Text>
             </View>
-          ) : availableJobs.length === 0 ? (
+          ) : availableJobs.length === 0 && outsideRadiusJobs.length === 0 ? (
             <TransporterEmptyJobState
               icon={fetchError ? "cloud-offline-outline" : "car-outline"}
-              title={fetchError ? "Couldn't Load Jobs" : "No Available Transport Jobs"}
+              title={
+                fetchError
+                  ? "Couldn't Load Jobs"
+                  : liveCoords && appliedRadiusKm
+                    ? `No Jobs Found Within ${appliedRadiusKm} km`
+                    : "No Available Transport Jobs"
+              }
               message={
                 fetchError ||
-                "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here."
+                (liveCoords && appliedRadiusKm
+                  ? `No open transport jobs were found within ${appliedRadiusKm} km of your area${
+                      detectedArea ? ` (${detectedArea})` : ""
+                    }, and there are no open jobs nearby right now.`
+                  : "There are no open delivery requests right now. New transport jobs from farmers and retail sellers will appear here.")
               }
-              primaryLabel="Refresh Jobs"
-              onPrimaryPress={onRefresh}
+              primaryLabel={liveCoords && appliedRadiusKm ? "Clear Radius" : "Refresh Jobs"}
+              onPrimaryPress={liveCoords && appliedRadiusKm ? handleClearLocationFilter : onRefresh}
             />
-          ) : availableJobs.map((job) => (
-            <TouchableOpacity
-              key={job.id}
-              activeOpacity={0.88}
-              onPress={() => setSelectedJob(job)}
-              className={`rounded-3xl bg-white dark:bg-slate-800 border border-gray-100 dark:border-slate-700 shadow-xs ${
-                isExtraSmall ? "p-3.5" : isSmallDevice ? "p-4" : "p-5"
-              }`}
-              style={{
-                elevation: 2,
-                shadowColor: "#000",
-                shadowOpacity: 0.04,
-                shadowRadius: 8,
-                shadowOffset: { width: 0, height: 2 },
-              }}
-            >
-              {/* Header row: Job ID, Distance Badge & Open Pill Badge */}
-              <View className="flex-row items-center justify-between mb-1.5">
-                <Text
-                  className={`font-semibold text-gray-400 dark:text-slate-400 ${
-                    isSmallDevice ? "text-[11px]" : "text-xs"
-                  }`}
-                  numberOfLines={1}
-                >
-                  {job.id}
-                </Text>
-                <View className="flex-row items-center gap-1.5">
-                  {job.distanceKm != null ? (
-                    <View className="flex-row items-center rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5">
-                      <Ionicons name="navigate" size={11} color="#16A34A" />
-                      <Text className="ml-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                        {job.distanceKm} km
+          ) : (
+            <>
+              {liveCoords && appliedRadiusKm && availableJobs.length === 0 ? (
+                <View className="rounded-3xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/30 p-4">
+                  <View className="flex-row items-start">
+                    <View className="h-9 w-9 rounded-full bg-amber-100 dark:bg-amber-900/60 items-center justify-center mr-3">
+                      <Ionicons name="location-outline" size={18} color="#D97706" />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="text-sm font-extrabold text-amber-900 dark:text-amber-200">
+                        No jobs near your area within {appliedRadiusKm} km
+                      </Text>
+                      <Text className="mt-1 text-xs font-medium text-amber-800/90 dark:text-amber-300/90 leading-relaxed">
+                        {`There are no open jobs starting within ${appliedRadiusKm} km${
+                          detectedArea ? ` of ${detectedArea}` : ""
+                        }. Showing available jobs outside your selected radius below, ordered by distance to the job starting area.`}
                       </Text>
                     </View>
-                  ) : null}
-                  <View className="rounded-full bg-amber-100/70 dark:bg-amber-500/20 px-2.5 py-0.5">
-                    <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                      {job.status}
-                    </Text>
                   </View>
                 </View>
-              </View>
+              ) : null}
 
-              {/* Crop Name */}
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-                className={`font-extrabold text-gray-900 dark:text-white mb-2 sm:mb-2.5 ${
-                  isExtraSmall
-                    ? "text-[15px]"
-                    : isSmallDevice
-                    ? "text-[16px]"
-                    : "text-[18px]"
-                }`}
-              >
-                {job.cropName}
-              </Text>
+              {availableJobs.map((job) => renderJobCard(job, false))}
 
-              {/* Details List */}
-              <View className="space-y-1.5 sm:space-y-2 gap-1.5 sm:gap-2">
-                {/* Weight row */}
-                <View className="flex-row items-center">
-                  <View className="w-5 items-center justify-center mr-2">
-                    <Ionicons
-                      name="cube-outline"
-                      size={isSmallDevice ? 15 : 16}
-                      color={colors.iconMuted}
-                    />
+              {liveCoords && appliedRadiusKm && outsideRadiusJobs.length > 0 ? (
+                <View className="mt-2 pt-2">
+                  <View className="mb-2.5 flex-row items-center justify-between px-1">
+                    <View className="flex-1 pr-2">
+                      <Text className="text-sm font-extrabold text-gray-800 dark:text-slate-100">
+                        Available Jobs Outside {appliedRadiusKm} km
+                      </Text>
+                      <Text className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">
+                        Nearest pickup locations beyond your selected radius
+                      </Text>
+                    </View>
+                    <View className="rounded-full bg-gray-100 dark:bg-slate-700 px-2.5 py-1">
+                      <Text className="text-[11px] font-bold text-gray-600 dark:text-slate-300">
+                        {outsideRadiusJobs.length} {outsideRadiusJobs.length === 1 ? "job" : "jobs"}
+                      </Text>
+                    </View>
                   </View>
-                  <Text
-                    className={`font-medium text-gray-600 dark:text-slate-300 ${
-                      isSmallDevice ? "text-[11.5px]" : "text-xs"
-                    }`}
-                  >
-                    {job.weight}
-                  </Text>
-                </View>
 
-                {/* Pickup location row (green dot) */}
-                <View className="flex-row items-center">
-                  <View className="w-5 items-center justify-center mr-2">
-                    <View className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                  <View className="space-y-3 sm:space-y-3.5 gap-3 sm:gap-3.5">
+                    {outsideRadiusJobs.map((job) => renderJobCard(job, true))}
                   </View>
-                  <Text
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                    className={`font-medium text-gray-600 dark:text-slate-300 flex-1 ${
-                      isSmallDevice ? "text-[11.5px]" : "text-xs"
-                    }`}
-                  >
-                    {job.pickup}
-                  </Text>
                 </View>
-
-                {/* Dropoff location row (red dot) */}
-                <View className="flex-row items-start">
-                  <View className="w-5 items-center justify-center mr-2 mt-1">
-                    <View className="h-2 w-2 rounded-full bg-[#EF4444]" />
-                  </View>
-                  <Text
-                    className={`font-medium text-gray-600 dark:text-slate-300 flex-1 ${
-                      isSmallDevice ? "text-[11.5px]" : "text-xs"
-                    }`}
-                  >
-                    {job.dropoff}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Footer row: Date/Time and "View Job >" button */}
-              <View className="flex-row items-center justify-between pt-2.5 sm:pt-3 mt-1 border-t border-gray-100/80 dark:border-slate-700">
-                <View className="flex-row items-center flex-1 pr-2">
-                  <Ionicons
-                    name="time-outline"
-                    size={isSmallDevice ? 13 : 14}
-                    color={colors.iconMuted}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.8}
-                    className={`font-medium text-gray-400 dark:text-slate-400 ml-1.5 flex-1 ${
-                      isSmallDevice ? "text-[11px]" : "text-[11.5px]"
-                    }`}
-                  >
-                    {job.pickupTime}
-                  </Text>
-                </View>
-
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedJob(job)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  className="flex-row items-center py-1 pl-2"
-                >
-                  <Text
-                    className={`font-bold text-[#D97706] dark:text-amber-400 ${
-                      isSmallDevice ? "text-[11.5px]" : "text-xs"
-                    }`}
-                  >
-                    {AVAILABLE_JOBS_CARD.viewJobButton}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </TouchableOpacity>
-          ))}
+              ) : null}
+            </>
+          )}
         </View>
         </View>
       </SmoothScrollView>
@@ -1043,11 +1220,21 @@ export const TransporterAvailableJobsScreen = ({
 
                     {/* Pickup Card */}
                     <View className="rounded-2xl bg-[#F0FDF4] dark:bg-emerald-950/30 border border-transparent dark:border-emerald-800/40 p-3 sm:p-4">
-                      <View className="flex-row items-center">
-                        <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A] mr-2" />
-                        <Text className="text-xs sm:text-[13px] font-bold text-[#16A34A] dark:text-emerald-400">
-                          {AVAILABLE_JOBS_ROUTE_MODAL.pickupTitle}
-                        </Text>
+                      <View className="flex-row items-center justify-between">
+                        <View className="flex-row items-center">
+                          <View className="h-2.5 w-2.5 rounded-full bg-[#16A34A] mr-2" />
+                          <Text className="text-xs sm:text-[13px] font-bold text-[#16A34A] dark:text-emerald-400">
+                            {AVAILABLE_JOBS_ROUTE_MODAL.pickupTitle}
+                          </Text>
+                        </View>
+                        {selectedJob.distanceKm != null ? (
+                          <Text className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                            {selectedJob.distanceKm} km {selectedJob.distanceType === "route" ? "fastest route" : "from you"}
+                            {formatDrivingDuration(selectedJob.durationMinutes)
+                              ? ` (~${formatDrivingDuration(selectedJob.durationMinutes)})`
+                              : ""}
+                          </Text>
+                        ) : null}
                       </View>
                       <Text
                         numberOfLines={2}

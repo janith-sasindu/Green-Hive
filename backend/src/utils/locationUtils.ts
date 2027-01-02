@@ -6,6 +6,12 @@ export interface GeoCoordinates {
   lng: number;
 }
 
+export interface RouteDistanceResult {
+  distanceKm: number;
+  durationMinutes: number | null;
+  source: 'route' | 'direct';
+}
+
 /**
  * Coordinates for all 25 Sri Lankan districts and key agricultural/market hubs.
  * Used as a fast offline fallback when exact street-level geocoding is unavailable.
@@ -25,11 +31,12 @@ const SRI_LANKA_PLACES: Array<{ names: string[]; coords: GeoCoordinates }> = [
   { names: ['monaragala', 'moneragala', 'wellawaya'], coords: { lat: 6.8728, lng: 81.3507 } },
   { names: ['mahiyanganaya'], coords: { lat: 7.3315, lng: 80.9998 } },
   { names: ['galle', 'hikkaduwa', 'ambalangoda'], coords: { lat: 6.0535, lng: 80.221 } },
-  { names: ['matara', 'weligama', 'akuressa'], coords: { lat: 5.9549, lng: 80.555 } },
+  { names: ['matara', 'mathara', 'weligama', 'akuressa'], coords: { lat: 5.9549, lng: 80.555 } },
   { names: ['hambantota', 'tangalle', 'tissamaharama'], coords: { lat: 6.1429, lng: 81.1212 } },
   { names: ['embilipitiya'], coords: { lat: 6.3422, lng: 80.8481 } },
-  { names: ['ratnapura', 'balangoda', 'pelmadulla'], coords: { lat: 6.7056, lng: 80.3847 } },
-  { names: ['kegalle', 'mawanella', 'warakapola'], coords: { lat: 7.2513, lng: 80.3464 } },
+  { names: ['ratnapura', 'balangoda', 'pelmadulla', 'kahawatta', 'rakwana', 'eheliyagoda', 'sabaragamuwa'], coords: { lat: 6.7056, lng: 80.3847 } },
+  { names: ['belihuloya', 'pambahinna'], coords: { lat: 6.7146, lng: 80.7872 } },
+  { names: ['kegalle', 'mawanella', 'warakapola', 'rambukkana', 'ruwanwella', 'deraniyagoda'], coords: { lat: 7.2513, lng: 80.3464 } },
   { names: ['kurunegala', 'kuliyapitiya', 'narammala'], coords: { lat: 7.4863, lng: 80.3647 } },
   { names: ['puttalam', 'chilaw', 'wennappuwa'], coords: { lat: 8.0408, lng: 79.8394 } },
   { names: ['anuradhapura', 'kekirawa', 'thambuttegama'], coords: { lat: 8.3114, lng: 80.4037 } },
@@ -113,6 +120,123 @@ export function haversineDistanceKm(
       Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(earthRadiusKm * c * 10) / 10;
+}
+
+export function formatDurationLabel(minutes?: number | null): string | null {
+  if (minutes == null || !Number.isFinite(minutes) || minutes < 1) return null;
+  const mins = Math.round(minutes);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem > 0 ? `${hrs} hr ${rem} min` : `${hrs} hr`;
+}
+
+/**
+ * Computes fastest driving route distances and durations from one origin
+ * to multiple destinations using OSRM's driving profile (OpenStreetMap road data),
+ * falling back to Haversine only if the routing service is unavailable.
+ */
+export async function getFastestRouteDistances(
+  origin: GeoCoordinates,
+  destinations: Array<GeoCoordinates | null>
+): Promise<Array<RouteDistanceResult | null>> {
+  const results: Array<RouteDistanceResult | null> = destinations.map((dest) =>
+    dest
+      ? {
+          distanceKm: haversineDistanceKm(origin.lat, origin.lng, dest.lat, dest.lng),
+          durationMinutes: null,
+          source: 'direct',
+        }
+      : null
+  );
+
+  if (
+    destinations.every((d) => !d) ||
+    process.env.NODE_ENV === 'test' ||
+    process.env.DISABLE_EXTERNAL_ROUTING === '1'
+  ) {
+    return results;
+  }
+
+  // Deduplicate destination coordinates so identical pickup towns query OSRM once
+  const coordKey = (c: GeoCoordinates) => `${c.lat.toFixed(5)},${c.lng.toFixed(5)}`;
+  const uniqueCoords: GeoCoordinates[] = [];
+  const keyToUniqueIdx = new Map<string, number>();
+  const destToUniqueIdx: Array<number | null> = destinations.map((dest) => {
+    if (!dest) return null;
+    const key = coordKey(dest);
+    let idx = keyToUniqueIdx.get(key);
+    if (idx === undefined) {
+      idx = uniqueCoords.length;
+      uniqueCoords.push(dest);
+      keyToUniqueIdx.set(key, idx);
+    }
+    return idx;
+  });
+
+  if (uniqueCoords.length === 0) return results;
+
+  const uniqueResults = new Map<number, RouteDistanceResult>();
+  const CHUNK_SIZE = 40;
+
+  for (let start = 0; start < uniqueCoords.length; start += CHUNK_SIZE) {
+    const chunk = uniqueCoords.slice(start, start + CHUNK_SIZE);
+    const coordsPath = [
+      `${origin.lng},${origin.lat}`,
+      ...chunk.map((c) => `${c.lng},${c.lat}`),
+    ].join(';');
+
+    try {
+      const url = `https://router.project-osrm.org/table/v1/driving/${coordsPath}?sources=0&annotations=distance,duration`;
+      const response = await fetch(url, {
+        headers: { 'User-Agent': 'GreenHiveMarketplace/1.0' },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!response.ok) continue;
+
+      const json = (await response.json()) as {
+        code?: string;
+        distances?: Array<Array<number | null>>;
+        durations?: Array<Array<number | null>>;
+      };
+
+      if (json.code !== 'Ok' || !Array.isArray(json.distances) || !Array.isArray(json.distances[0])) {
+        continue;
+      }
+
+      const distRow = json.distances[0];
+      const durRow = Array.isArray(json.durations) && Array.isArray(json.durations[0]) ? json.durations[0] : [];
+
+      for (let i = 0; i < chunk.length; i++) {
+        const meters = distRow[i + 1];
+        const seconds = durRow[i + 1];
+        if (typeof meters === 'number' && Number.isFinite(meters) && meters >= 0) {
+          uniqueResults.set(start + i, {
+            distanceKm: Math.round((meters / 1000) * 10) / 10,
+            durationMinutes:
+              typeof seconds === 'number' && Number.isFinite(seconds) && seconds >= 0
+                ? Math.max(1, Math.round(seconds / 60))
+                : null,
+            source: 'route',
+          });
+        }
+      }
+    } catch {
+      // Keep Haversine fallback in results for this chunk
+    }
+  }
+
+  for (let i = 0; i < destinations.length; i++) {
+    const uniqueIdx = destToUniqueIdx[i];
+    if (uniqueIdx !== null) {
+      const routed = uniqueResults.get(uniqueIdx);
+      if (routed) {
+        results[i] = routed;
+      }
+    }
+  }
+
+  return results;
 }
 
 let transportLocationColsEnsured = false;
