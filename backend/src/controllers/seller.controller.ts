@@ -138,7 +138,8 @@ async function buildState(sellerId: number) {
 
   // Orders, jobs and payments
   const [orderRows] = await pool.query(
-    `SELECT o.*, ${FARMER_COLS}, a.location AS ad_location, CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS ad_image, a.category AS ad_category
+    `SELECT o.*, ${FARMER_COLS}, fp.farm_name, u.phone AS farmer_phone,
+            a.location AS ad_location, CASE WHEN a.image_url LIKE 'data:image/%' THEN CONCAT('/farmer/products/', a.id, '/image?v=', UNIX_TIMESTAMP(a.updated_at)) ELSE a.image_url END AS ad_image, a.category AS ad_category
      FROM orders o
      ${FARMER_JOIN.replace('%ID%', 'o.farmer_id')}
      LEFT JOIN selling_ads a ON a.id = o.selling_ad_id
@@ -167,7 +168,20 @@ async function buildState(sellerId: number) {
       [jobIds.length ? jobIds : [0]],
     );
   });
-  const [paymentRows] = await pool.query(`SELECT * FROM payments WHERE order_id IN (?)`, [inList]);
+  // Refunds can change p.amount and a job can be reassigned. Keep the original
+  // charge, payee and route tied to each successful checkout.
+  const [paymentRows] = await pool.query(
+    `SELECT p.*, s.amount_minor, u.name AS payee_name, u.phone AS payee_phone,
+            j.job_code, j.pickup_location, j.drop_location
+     FROM payments p
+     LEFT JOIN stripe_checkouts s ON s.payment_id = p.id AND s.order_id = p.order_id
+       AND s.seller_id = p.payer_id AND s.payee_id = p.payee_id
+       AND s.status IN ('paid', 'partially_refunded', 'refunded')
+     LEFT JOIN users u ON u.id = p.payee_id
+     LEFT JOIN transport_jobs j ON j.order_id = p.order_id AND s.resource_key = CONCAT('job:', j.id)
+     WHERE p.order_id IN (?) AND p.payer_id = ? ORDER BY p.id DESC`,
+    [inList, sellerId],
+  );
   const payments = paymentRows as Row[];
 
   const jobByOrder = new Map<number, Row>(jobs.map((j) => [j.order_id, j]));
@@ -178,7 +192,21 @@ async function buildState(sellerId: number) {
     if (job?.status === 'Delivered' && (status === 'PICKED_UP' || (status === 'COMPLETED' && o.payment_status === 'Held by Green Hive'))) status = 'DELIVERED';
     const productPaid = o.payment_status === 'Held by Green Hive' ? 'HELD' :
       o.payment_status === 'Refunded' ? 'REFUNDED' : o.payment_status === 'Completed' ? 'RELEASED' : 'PENDING';
-    const feePayment = payments.filter(p => p.order_id === o.id && p.payment_type === 'transport_fee').sort((a,b)=>b.id-a.id)[0];
+    const orderPayments = payments.filter(p => p.order_id === o.id);
+    const feePayment = orderPayments.find(p => p.payment_type === 'transport_fee');
+    const invoices = orderPayments.filter(p => p.amount_minor != null).map(p => ({
+      transaction: stripHash(p.tx_code),
+      kind: p.payment_type === 'transport_fee' ? 'transport' : 'product',
+      paidAt: iso(p.held_at),
+      paidMinor: num(p.amount_minor),
+      refundedMinor: p.status === 'Refunded' ? num(p.amount_minor) : num(p.amount_minor) - Math.round(num(p.amount) * 100),
+      status: p.status,
+      payeeName: p.payee_name,
+      payeePhone: p.payee_phone || undefined,
+      jobNumber: p.job_code ? stripHash(p.job_code) : undefined,
+      pickup: p.pickup_location || undefined,
+      destination: p.drop_location || undefined,
+    }));
     const assigned = job && job.transporter_id && ['Assigned', 'In Transit', 'Delivered'].includes(job.status);
     let transportPayment = 'NOT_REQUIRED';
     if (transported) {
@@ -196,7 +224,10 @@ async function buildState(sellerId: number) {
       quantityKg: num(o.quantity),
       productPricePerKg: num(o.unit_price),
       totalProductAmount: num(o.total_amount),
-      productSettlementAmount: num(payments.find(p=>p.order_id===o.id && p.payment_type==='product_purchase')?.amount ?? o.total_amount),
+      productSettlementAmount: num(orderPayments.find(p => p.payment_type === 'product_purchase')?.amount ?? o.total_amount),
+      invoices,
+      farmName: invoices.length ? o.farm_name || undefined : undefined,
+      farmerPhone: invoices.length ? o.farmer_phone || undefined : undefined,
       deliveryMethod: transported ? 'TRANSPORTATION' : 'SELF_PICKUP',
       status,
       farmer: farmerSummary(o),
@@ -208,7 +239,7 @@ async function buildState(sellerId: number) {
       transportCost: assigned ? num(job!.fee) : undefined,
       transportSettlementAmount: feePayment ? num(feePayment.amount) : undefined,
       transportJobId: job?.id,
-      refundHold: payments.some(p=>p.order_id === o.id && p.status === 'Disputed'),
+      refundHold: orderPayments.some(p => p.status === 'Disputed'),
       requirementId: o.requirement_id ?? undefined,
       createdAt: iso(o.created_at),
       completedAt: status === 'COMPLETED' && job?.delivery_timestamp && !Number.isNaN(Date.parse(job.delivery_timestamp))

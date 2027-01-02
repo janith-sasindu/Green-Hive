@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { Feather } from '@expo/vector-icons';
 import { AppHeader } from '../../components/seller/AppHeader';
+import { InvoiceDownloads } from '../../components/seller/InvoiceDownloads';
 import { useSellerTheme } from '../../components/seller/theme';
 import {
   Card,
@@ -257,6 +258,7 @@ export const OrderDetailScreen = () => {
             <Text className={`text-sm font-bold ${ink.strong}`}>Order total</Text>
             <Text className={`text-xl font-extrabold ${ink.strong}`}>{formatLkr(getOrderTotal(order))}</Text>
           </View>
+          <InvoiceDownloads order={order} />
         </Card>
 
         <RefundPanel key={order.id} orderId={order.id} onHold={setRefundHold} />

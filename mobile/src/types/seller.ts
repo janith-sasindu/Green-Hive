@@ -75,6 +75,20 @@ export interface SellerFulfillmentRequest extends FulfillmentRequest {
   submittedAt: string;
 }
 
+export interface PaymentInvoice {
+  transaction: string;
+  kind: 'product' | 'transport';
+  paidAt: string;
+  paidMinor: number;
+  refundedMinor: number;
+  status: 'Held in Escrow' | 'Disputed' | 'Released' | 'Refunded';
+  payeeName: string;
+  payeePhone?: string;
+  jobNumber?: string;
+  pickup?: string;
+  destination?: string;
+}
+
 export interface Order {
   id: number;
   orderNumber: string;
@@ -87,6 +101,9 @@ export interface Order {
   deliveryMethod: DeliveryMethod;
   status: 'CREATED' | 'PAYMENT_HELD' | 'PICKED_UP' | 'DELIVERED' | 'COMPLETED' | 'CANCELLED';
   farmer: FarmerSummary;
+  farmerPhone?: string;
+  farmName?: string;
+  invoices?: PaymentInvoice[];
   pickupAddress: string;
   emoji: string;
   imageUrl?: string;
